@@ -1,0 +1,96 @@
+:root {
+  /* 纸底与松烟墨阶 */
+  --paper-base: #F5F1E8;
+  --paper-leaf: #FAF7F0;
+  --paper-well: #EBE4D5;
+  --paper-edge: #D8CEBC;
+  --desk-backdrop: #1F1C18;
+  --ink-primary: #171614;
+  --ink-secondary: #4B453C;
+  --ink-muted: #6A6256;
+
+  /* 朱砂套印 */
+  --cinnabar: #C62F24;
+  --cinnabar-deep: #9F2219;
+  --cinnabar-text: #B4251B;
+  --cinnabar-wash: #F5E0DC;
+
+  /* 温润墨阶边框与纸感柔影 */
+  --ink-border-strong: rgba(23, 22, 20, 0.56);
+  --ink-border-soft: rgba(23, 22, 20, 0.16);
+  --ink-border-warm: #D0C4AE;
+  --shadow-card: 0 4px 14px rgba(34, 27, 19, 0.08), 0 1px 2px rgba(34, 27, 19, 0.04);
+  --shadow-chop: 0 5px 14px rgba(198, 47, 36, 0.24), inset 0 1px 0 rgba(255, 245, 235, 0.28);
+
+  /* 四阵营套印色（墨字 / 淡底） */
+  --faction-chiyao: #B8291E;
+  --faction-chiyao-bg: #F4DFDC;
+  --faction-cangqing: #1C634D;
+  --faction-cangqing-bg: #DCECE5;
+  --faction-xuanming: #1B4163;
+  --faction-xuanming-bg: #DDE7F0;
+  --faction-shuangjin: #7D5710;
+  --faction-shuangjin-bg: #F1E6CC;
+
+  /* 稀有度印鉴（墨字或反白 / 套色底） */
+  --rarity-r: #284B6E;
+  --rarity-r-bg: #E4ECF2;
+  --rarity-sr: #5B337A;
+  --rarity-sr-bg: #EDE4F5;
+  --rarity-ssr: #8A5C0C;
+  --rarity-ssr-bg: #F6E9C8;
+  --rarity-sp: #FAF7F0;
+  --rarity-sp-bg: #C62F24;
+
+  /* 安全区（默认读取 iOS env，桌面端可覆写模拟灵动岛） */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+
+  /* 纯本地零外链国风字体栈 */
+  --font-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+  --font-ui: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-display);
+  --font-sans: var(--font-ui);
+}
+
+@theme inline {
+  --color-paper-base: var(--paper-base);
+  --color-paper-leaf: var(--paper-leaf);
+  --color-paper-well: var(--paper-well);
+  --color-paper-edge: var(--paper-edge);
+  --color-desk-backdrop: var(--desk-backdrop);
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-cinnabar: var(--cinnabar);
+  --color-cinnabar-deep: var(--cinnabar-deep);
+  --color-cinnabar-text: var(--cinnabar-text);
+  --color-cinnabar-wash: var(--cinnabar-wash);
+
+  --color-chiyao: var(--faction-chiyao);
+  --color-chiyao-bg: var(--faction-chiyao-bg);
+  --color-cangqing: var(--faction-cangqing);
+  --color-cangqing-bg: var(--faction-cangqing-bg);
+  --color-xuanming: var(--faction-xuanming);
+  --color-xuanming-bg: var(--faction-xuanming-bg);
+  --color-shuangjin: var(--faction-shuangjin);
+  --color-shuangjin-bg: var(--faction-shuangjin-bg);
+
+  --color-rarity-r: var(--rarity-r);
+  --color-rarity-r-bg: var(--rarity-r-bg);
+  --color-rarity-sr: var(--rarity-sr);
+  --color-rarity-sr-bg: var(--rarity-sr-bg);
+  --color-rarity-ssr: var(--rarity-ssr);
+  --color-rarity-ssr-bg: var(--rarity-ssr-bg);
+  --color-rarity-sp: var(--rarity-sp);
+  --color-rarity-sp-bg: var(--rarity-sp-bg);
+
+  --font-display: var(--font-display);
+  --font-ui: var(--font-ui);
+}
+
+.phone-frame[data-sim-safe="true"] {
+  --sat: 44px;
+  --sab: 28px;
+}
