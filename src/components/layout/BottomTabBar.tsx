@@ -61,7 +61,7 @@ export function BottomTabBar() {
     <nav
       aria-label="主导航"
       className="relative z-20 shrink-0 border-t border-[#171614]/16 bg-[#EDE6D8] px-1 pt-1 shadow-[0_-4px_14px_rgba(34,27,19,0.06)]"
-      style={{ paddingBottom: 'max(6px, var(--sab))' }}
+      style={{ paddingBottom: 'max(8px, calc(var(--sab) - 10px))' }}
     >
       <div className="grid grid-cols-5 gap-0.5">
         {TABS.map(({ key, label, Icon }) => {
@@ -79,7 +79,7 @@ export function BottomTabBar() {
               }}
               className={`relative flex flex-col items-center justify-center py-1.5 transition-all duration-150 active:scale-[0.95] ${
                 active
-                  ? 'rounded-t-[10px] bg-[#FAF7F0] text-[#B4251B] shadow-[0_-2px_8px_rgba(34,27,19,0.05)]'
+                  ? 'rounded-[10px] bg-[#FAF7F0] text-[#B4251B] shadow-[0_2px_8px_rgba(34,27,19,0.08)]'
                   : 'rounded-[9px] text-[#4B453C] hover:bg-[#F5F1E8]/70 hover:text-[#171614]'
               }`}
             >

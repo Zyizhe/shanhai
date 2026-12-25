@@ -8,7 +8,7 @@
     margin: 0;
     padding: 0;
     width: 100%;
-    height: 100dvh;
+    height: var(--app-height);
     overflow: hidden;
     background-color: var(--paper-base);
     color: var(--ink-primary);
@@ -93,7 +93,7 @@
 .phone-frame {
   position: relative;
   width: 100%;
-  height: 100dvh;
+  height: var(--app-height);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -103,13 +103,20 @@
 
 @media (min-width: 520px) {
   .phone-frame {
-    height: min(calc(100dvh - 36px), 844px);
+    height: min(calc(var(--app-height) - 36px), 844px);
     width: auto;
     aspect-ratio: 9 / 19.5;
     max-width: 412px;
     border-radius: 28px;
     border: 2.5px solid rgba(23, 22, 20, 0.88);
     box-shadow: 0 26px 68px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(245, 241, 232, 0.08);
+  }
+}
+
+@media (max-width: 519px) {
+  html,
+  body {
+    background-color: #EDE6D8;
   }
 }
 

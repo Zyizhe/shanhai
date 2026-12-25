@@ -9,7 +9,7 @@ export function MobileViewportShell({ children }: MobileViewportShellProps) {
   const [simSafeArea, setSimSafeArea] = useState(false);
 
   return (
-    <div className="desktop-backdrop relative flex h-[100dvh] w-full items-center justify-center overflow-hidden">
+    <div className="desktop-backdrop relative flex h-[var(--app-height)] w-full items-center justify-center overflow-hidden">
       {/* 仅宽屏桌面预览时展示的温润素签辅助胶囊 */}
       <div className="hidden lg:flex fixed right-5 bottom-4 z-40 items-center gap-2 rounded-full border border-[#4B453C]/55 bg-[#FAF7F0] px-3.5 py-1.5 text-[11px] text-[#171614] shadow-[0_6px_18px_rgba(0,0,0,0.28)]">
         <IconPhone className="h-3.5 w-3.5 text-[#171614]" />

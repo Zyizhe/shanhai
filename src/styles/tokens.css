@@ -45,6 +45,7 @@
   /* 安全区（默认读取 iOS env，桌面端可覆写模拟灵动岛） */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  --app-height: 100dvh;
 
   /* 纯本地零外链国风字体栈 */
   --font-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
@@ -93,4 +94,14 @@
 .phone-frame[data-sim-safe="true"] {
   --sat: 44px;
   --sab: 28px;
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --app-height: 100vh;
+  }
+}
+
+:root.is-standalone {
+  --app-height: 100vh;
 }
