@@ -1,7 +1,7 @@
 {
   "name": "shanhai-yilinglu",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,10 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "sync-assets": "node scripts/sync-assets.mjs",
-    "build-zhulong-25d": "python3 scripts/build-zhulong-25d.py"
+    "build-zhulong-25d": "python3 scripts/build-zhulong-25d.py",
+    "build-sp-25d": "python3 scripts/build-sp-depth-25d.py",
+    "generate-voices": "python3 scripts/generate-voices.py",
+    "sync-voice": "node scripts/sync-voice.mjs"
   },
   "dependencies": {
     "lz-string": "^1.5.0",

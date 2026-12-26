@@ -1,7 +1,9 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { BattleArenaOverlay } from '@/components/battle/BattleArenaOverlay';
 import { AfkRewardModal } from '@/components/campaign/AfkRewardModal';
+import { BondsModal } from '@/components/campaign/BondsModal';
 import { ChapterMapModal } from '@/components/campaign/ChapterMapModal';
+import { LeaderboardModal } from '@/components/campaign/LeaderboardModal';
 import { TowerModal } from '@/components/campaign/TowerModal';
 import { FolioDivider } from '@/components/common/FolioDivider';
 import { SealBadge } from '@/components/common/SealBadge';
@@ -9,11 +11,14 @@ import { SpiritCardThumb } from '@/components/common/SpiritCardThumb';
 import {
   IconChest,
   IconClock,
+  IconCrown,
   IconSword,
   IconTower,
 } from '@/components/common/WoodcutIcons';
+import { BONDS, calcActiveBonds } from '@/data/bonds';
 import { CHAPTERS, getStageDef, getTowerFloorConfig } from '@/data/chapters';
 import { FACTIONS } from '@/data/factions';
+import { buildLeaderboard } from '@/data/rankings';
 import { SPIRIT_MAP } from '@/data/spirits';
 import {
   calcAfkRewards,
@@ -22,6 +27,7 @@ import {
   formatNumber,
 } from '@/engine/formulas';
 import {
+  getTodayKey,
   selectFormationPower,
   useGameStore,
   type AfkClaimReceipt,
@@ -133,6 +139,8 @@ export function CampaignTab() {
   const [sceneLoaded, setSceneLoaded] = useState(false);
   const [chapterMapOpen, setChapterMapOpen] = useState(false);
   const [towerOpen, setTowerOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [bondsOpen, setBondsOpen] = useState(false);
   const [afkReceipt, setAfkReceipt] = useState<AfkClaimReceipt | null>(null);
   const [activeBattle, setActiveBattle] = useState<
     | { mode: 'campaign'; stage: number }
@@ -166,6 +174,14 @@ export function CampaignTab() {
   const { totalPower, resonanceLabel } = selectFormationPower(save);
 
   const activeSlots = save.formation.slots;
+  const deployedSpiritIds = activeSlots.filter((id): id is string =>
+    Boolean(id && save.spirits[id]),
+  );
+  const ownedSpiritIds = Object.keys(save.spirits);
+  const activeBonds = calcActiveBonds(deployedSpiritIds);
+  const powerLeaderboard = useMemo(() => buildLeaderboard(save, 'power'), [save]);
+  const worshipUnread =
+    save.settings.gmMode || save.social?.lastWorshipDate !== getTodayKey();
   const afkPct = Math.min(100, Math.max(0, (afk.clampedSeconds / MAX_AFK_SECONDS) * 100));
   const afkCursorPct = Math.min(97.5, Math.max(2.5, afkPct));
   const chestReady = afk.clampedSeconds >= 60;
@@ -600,8 +616,77 @@ export function CampaignTab() {
         </button>
       </section>
 
-      {/* 5 & 6. 挂机灵箱 + 不周山无尽试炼塔 */}
+      {/* 5 & 6. 双联明刊入口条 + 挂机灵箱 + 不周山无尽试炼塔 */}
       <div className="space-y-2.5 px-3 py-2.5">
+        {/* 八荒风云榜 / 宿命羁绊 双联紧凑入口条 */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playTap();
+              setLeaderboardOpen(true);
+            }}
+            className="relative flex h-[38px] min-w-0 items-center justify-between gap-1 rounded-[10px] border border-[#171614]/18 bg-[#FAF7F0] px-2.5 text-left shadow-[0_2px_6px_rgba(34,27,19,0.05)] transition-[transform,background-color,border-color] duration-150 hover:border-[#C62F24]/45 hover:bg-[#FBF6EC] active:translate-y-[1px] active:scale-[0.985]"
+          >
+            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border border-[#8A5C0C]/32 bg-[#F6E9C8] text-[#8A5C0C]">
+                <IconCrown className="h-3 w-3" />
+              </span>
+              <span className="font-display text-[12px] font-bold tracking-[0.04em] text-[#171614]">
+                八荒榜
+              </span>
+            </span>
+            <span className="tabular-nums shrink-0 rounded-[5px] border border-[#C62F24]/28 bg-[#FBF0EC] px-1.5 py-[2px] text-[9.5px] font-bold leading-none text-[#9F2219] whitespace-nowrap">
+              第{powerLeaderboard.playerRank}名
+            </span>
+            {worshipUnread ? (
+              <span
+                aria-label="今日膜拜回礼待领"
+                className="pointer-events-none absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-[#D9382C] ring-2 ring-[#F5F1E8]"
+              />
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playTap();
+              setBondsOpen(true);
+            }}
+            className="relative flex h-[38px] min-w-0 items-center justify-between gap-1 rounded-[10px] border border-[#171614]/18 bg-[#FAF7F0] px-2.5 text-left shadow-[0_2px_6px_rgba(34,27,19,0.05)] transition-[transform,background-color,border-color] duration-150 hover:border-[#8A5C0C]/45 hover:bg-[#FBF6EC] active:translate-y-[1px] active:scale-[0.985]"
+          >
+            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border border-[#1C634D]/28 bg-[#DCECE5] text-[#1C634D]">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.9}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className="h-3 w-3"
+                >
+                  <path d="M10 13a4 4 0 0 0 5.66 0l2.83-2.83a4 4 0 1 0-5.66-5.66L11.2 6.1" />
+                  <path d="M14 11a4 4 0 0 0-5.66 0L5.5 13.83a4 4 0 1 0 5.66 5.66L12.8 17.9" />
+                </svg>
+              </span>
+              <span className="font-display text-[12px] font-bold tracking-[0.04em] text-[#171614]">
+                宿命羁绊
+              </span>
+            </span>
+            <span
+              className={`tabular-nums shrink-0 rounded-[5px] border px-1.5 py-[2px] text-[9.5px] font-bold leading-none whitespace-nowrap ${
+                activeBonds.length > 0
+                  ? 'border-[#C59632]/75 bg-gradient-to-b from-[#F9E8B2] to-[#E6C068] text-[#4E3104] shadow-[0_1px_4px_rgba(197,150,50,0.28)]'
+                  : 'border-[#171614]/18 bg-[#EDE6D8] text-[#4B453C]'
+              }`}
+            >
+              已激活 {activeBonds.length}/{BONDS.length}
+            </span>
+          </button>
+        </div>
+
         <section className="folio-frame px-3 py-2.5">
           <div className="relative z-10">
             <div className="flex items-center justify-between gap-2 border-b border-[#171614]/14 pb-2">
@@ -743,6 +828,20 @@ export function CampaignTab() {
         open={towerOpen}
         onClose={() => setTowerOpen(false)}
         onChallenge={handleStartTower}
+      />
+
+      {/* 八荒风云榜 */}
+      <LeaderboardModal
+        open={leaderboardOpen}
+        onClose={() => setLeaderboardOpen(false)}
+      />
+
+      {/* 宿命羁绊图谱 */}
+      <BondsModal
+        open={bondsOpen}
+        onClose={() => setBondsOpen(false)}
+        deployedSpiritIds={deployedSpiritIds}
+        ownedSpiritIds={ownedSpiritIds}
       />
 
       {/* 挂机灵箱开匣结算 */}

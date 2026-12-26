@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ARTIFACT_SET_MAP,
@@ -9,6 +9,7 @@ import { VIP_TIERS } from '@/data/mall';
 import { SPIRIT_MAP } from '@/data/spirits';
 import { calcWalletSavings, formatNumber } from '@/engine/formulas';
 import type { PurchaseReceipt } from '@/store/useGameStore';
+import { emitRewardFly, type FlyRewardItem } from '@/utils/rewardFlyer';
 import { playTap } from '@/utils/sfx';
 import { SealBadge } from './../common/SealBadge';
 import { SpiritCardThumb } from './../common/SpiritCardThumb';
@@ -69,26 +70,108 @@ function buildConfetti(seed: number): ConfettiSpec[] {
   });
 }
 
+function buildReceiptFlyItems(
+  receipt: PurchaseReceipt,
+  scale = 1,
+): FlyRewardItem[] {
+  const items: FlyRewardItem[] = [];
+  if (receipt.jadeGranted > 0) {
+    const base =
+      receipt.jadeGranted >= 3000 ? 14 : receipt.jadeGranted >= 600 ? 10 : 6;
+    items.push({ kind: 'jade', count: Math.max(3, Math.round(base * scale)) });
+  }
+  if (receipt.summonTicketGranted > 0) {
+    const base = Math.min(
+      10,
+      Math.max(4, Math.ceil(receipt.summonTicketGranted / 3) + 3),
+    );
+    items.push({ kind: 'ticket', count: Math.max(2, Math.round(base * scale)) });
+  }
+  if (receipt.copperGranted > 0) {
+    const base = receipt.copperGranted >= 100000 ? 10 : 6;
+    items.push({ kind: 'copper', count: Math.max(3, Math.round(base * scale)) });
+  }
+  if (receipt.artifactGranted) {
+    items.push({ kind: 'artifact', count: Math.max(2, Math.round(4 * scale)) });
+  }
+  return items;
+}
+
 export function PaymentCelebrationModal({
   receipt,
   onClose,
 }: PaymentCelebrationModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const claimBtnRef = useRef<HTMLButtonElement | null>(null);
+  const openTimerRef = useRef<number | null>(null);
+  const openBurstFiredRef = useRef<number | null>(null);
+  const closeBurstFiredRef = useRef<number | null>(null);
+
   const confetti = useMemo(
     () => (receipt ? buildConfetti(receipt.timestamp) : []),
     [receipt],
   );
 
+  // 到账弹窗亮相瞬间大爆仓喷涌仙玉/灵符/铜钱/器魂飞向顶栏
+  useEffect(() => {
+    if (!receipt) return;
+    if (openBurstFiredRef.current === receipt.timestamp) return;
+
+    const timer = window.setTimeout(() => {
+      openTimerRef.current = null;
+      openBurstFiredRef.current = receipt.timestamp;
+      const items = buildReceiptFlyItems(receipt, 1);
+      if (items.length === 0) return;
+      const rect = dialogRef.current?.getBoundingClientRect();
+      emitRewardFly({
+        originX: rect ? rect.left + rect.width / 2 : undefined,
+        originY: rect ? rect.top + rect.height * 0.42 : undefined,
+        items,
+      });
+    }, 120);
+    openTimerRef.current = timer;
+
+    return () => {
+      window.clearTimeout(timer);
+      if (openTimerRef.current === timer) {
+        openTimerRef.current = null;
+      }
+    };
+  }, [receipt]);
+
+  const handleClose = useCallback(() => {
+    if (receipt && closeBurstFiredRef.current !== receipt.timestamp) {
+      closeBurstFiredRef.current = receipt.timestamp;
+      const wasOpenPending = openTimerRef.current !== null;
+      if (openTimerRef.current !== null) {
+        window.clearTimeout(openTimerRef.current);
+        openTimerRef.current = null;
+      }
+      const scale = wasOpenPending ? 1 : 0.55;
+      const items = buildReceiptFlyItems(receipt, scale);
+      if (items.length > 0) {
+        const rect = claimBtnRef.current?.getBoundingClientRect();
+        emitRewardFly({
+          originX: rect ? rect.left + rect.width / 2 : undefined,
+          originY: rect ? rect.top + rect.height / 2 : undefined,
+          items,
+        });
+      }
+    }
+    playTap();
+    onClose();
+  }, [receipt, onClose]);
+
   useEffect(() => {
     if (!receipt) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        playTap();
-        onClose();
+        handleClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [receipt, onClose]);
+  }, [receipt, handleClose]);
 
   if (!receipt) return null;
 
@@ -119,10 +202,7 @@ export function PaymentCelebrationModal({
     <div
       className="absolute inset-0 z-[55] flex items-center justify-center overflow-hidden p-3.5"
       style={{ backgroundColor: 'rgba(23, 22, 20, 0.72)' }}
-      onClick={() => {
-        playTap();
-        onClose();
-      }}
+      onClick={handleClose}
     >
       {/* 24 枚朱砂 / 鎏金 / 青玉纸片撒花 */}
       <div
@@ -153,6 +233,7 @@ export function PaymentCelebrationModal({
 
       {/* 回执弹窗主体（轻震屏） */}
       <div
+        ref={dialogRef}
         key={`receipt-${receipt.timestamp}`}
         role="dialog"
         aria-modal="true"
@@ -382,11 +463,9 @@ export function PaymentCelebrationModal({
           {/* 确认收下按钮 */}
           <div className="shrink-0 border-t border-[#171614]/12 bg-[#FAF7F0] px-3.5 py-3">
             <button
+              ref={claimBtnRef}
               type="button"
-              onClick={() => {
-                playTap();
-                onClose();
-              }}
+              onClick={handleClose}
               className="btn-chop-cinnabar w-full py-2.5 text-[14px] tracking-[0.08em]"
             >
               收下仙缘

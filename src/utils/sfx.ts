@@ -857,3 +857,21 @@ export function playUnitFall(): void {
     playBronzeBellSynth(ctx, out, 196.0, ctx.currentTime, 0.72, 0.09 * vol);
   }
 }
+
+/** 飞币/仙玉/灵符吸星落玉叮咚声（按五声音阶 G5/A5/B5/D6/E6/G6 递升，温润不刺耳） */
+export function playCoinFlyDing(stepIdx: number): void {
+  const res = getCtx();
+  if (!res) return;
+  const { ctx, out, vol } = res;
+  const scale = [783.99, 880.0, 987.77, 1174.66, 1318.51, 1567.98];
+  const idx = Number.isFinite(stepIdx)
+    ? Math.max(0, Math.floor(stepIdx))
+    : 0;
+  const clampedIdx = Math.min(scale.length - 1, idx);
+  const freq = scale[clampedIdx];
+  const pitchTaper = 1 - clampedIdx * 0.075;
+  const now = ctx.currentTime;
+
+  playTone(ctx, out, freq, now, 0.13, 'sine', 0.048 * pitchTaper * vol, freq * 1.004, 0.004);
+  playTone(ctx, out, freq * 2.005, now, 0.075, 'triangle', 0.015 * pitchTaper * vol, undefined, 0.003);
+}

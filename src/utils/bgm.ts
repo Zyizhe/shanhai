@@ -17,6 +17,9 @@ let sceneGains: Partial<Record<BgmScene, GainNode>> = {};
 
 let schedulerTimer: number | null = null;
 let suspendTimer: number | null = null;
+let duckRestoreTimer: number | null = null;
+let duckActive = false;
+let duckUntilMs = 0;
 let currentScene: BgmScene = 'main';
 let unlocked = false;
 let stopped = true;
@@ -65,15 +68,17 @@ function getEffectiveTargetGain(): number {
   const { muted, volume } = readBgmSettings();
   if (muted || volume <= 0.001) return 0;
   // 控制合成总电平温润耐听，不压过 SFX
-  return volume * 0.56;
+  return volume * 0.56 * (duckActive ? BGM_DUCK_FACTOR : 1);
 }
 
 function getEffectiveExternalVolume(): number {
   if (stopped || hiddenPaused || !unlocked) return 0;
   const { muted, volume } = readBgmSettings();
   if (muted || volume <= 0.001) return 0;
-  return volume;
+  return volume * (duckActive ? BGM_DUCK_FACTOR : 1);
 }
+
+const BGM_DUCK_FACTOR = 0.45;
 
 // ==================== Web Audio 初始化与总线 ====================
 function ensureAudioGraph(): AudioContext | null {
@@ -210,8 +215,18 @@ function clearSuspendTimer(): void {
   }
 }
 
+function clearDuckTimer(): void {
+  if (duckRestoreTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(duckRestoreTimer);
+    duckRestoreTimer = null;
+  }
+}
+
 function pauseAllPlayback(): void {
   clearSuspendTimer();
+  clearDuckTimer();
+  duckActive = false;
+  duckUntilMs = 0;
   for (const scene of ALL_SCENES) {
     const audio = externalAudioMap[scene];
     if (audio && !audio.paused) {
@@ -1283,7 +1298,7 @@ export function syncBgmFromSettings(): void {
       playExternalForScene(currentScene);
     } else {
       cancelExternalFade(currentScene);
-      audio.volume = volume;
+      audio.volume = volume * (duckActive ? BGM_DUCK_FACTOR : 1);
     }
     return;
   }
@@ -1312,4 +1327,65 @@ export function syncBgmFromSettings(): void {
 export function stopBgm(): void {
   stopped = true;
   pauseAllPlayback();
+}
+
+/** 语音播报期间平滑压低 BGM 至约 45%（90ms 压低，durationMs 后 420ms 柔和回升） */
+export function duckBgm(durationMs = 2200): void {
+  if (typeof window === 'undefined' || stopped || hiddenPaused || !unlocked) return;
+  const { muted, volume } = readBgmSettings();
+  if (muted || volume <= 0.001) return;
+
+  const safeDur = Math.max(200, Math.min(12000, Number.isFinite(durationMs) ? durationMs : 2200));
+  const nowPerf = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  duckActive = true;
+  duckUntilMs = Math.max(duckUntilMs, nowPerf + safeDur);
+
+  const extAudio = probeStatus[currentScene] === 'available' ? externalAudioMap[currentScene] : undefined;
+  if (extAudio && !extAudio.paused) {
+    fadeExternalAudio(currentScene, volume * BGM_DUCK_FACTOR, 90, false);
+  } else if (bgmCtx && masterGain && bgmCtx.state === 'running') {
+    try {
+      const now = bgmCtx.currentTime;
+      const target = Math.max(0.0001, volume * 0.56 * BGM_DUCK_FACTOR);
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+      masterGain.gain.linearRampToValueAtTime(target, now + 0.09);
+    } catch {
+      // Ignore audio automation glitches
+    }
+  }
+
+  clearDuckTimer();
+  const scheduleRestore = () => {
+    const tNow = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const remain = duckUntilMs - tNow;
+    if (remain > 16) {
+      duckRestoreTimer = window.setTimeout(scheduleRestore, remain);
+      return;
+    }
+    duckRestoreTimer = null;
+    duckActive = false;
+    duckUntilMs = 0;
+
+    if (stopped || hiddenPaused || !unlocked) return;
+    const latest = readBgmSettings();
+    if (latest.muted || latest.volume <= 0.001) return;
+
+    const latestExt =
+      probeStatus[currentScene] === 'available' ? externalAudioMap[currentScene] : undefined;
+    if (latestExt && !latestExt.paused) {
+      fadeExternalAudio(currentScene, latest.volume, 420, false);
+    } else if (bgmCtx && masterGain && bgmCtx.state === 'running') {
+      try {
+        const now = bgmCtx.currentTime;
+        const target = Math.max(0.0001, latest.volume * 0.56);
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+        masterGain.gain.linearRampToValueAtTime(target, now + 0.42);
+      } catch {
+        // Ignore audio automation glitches
+      }
+    }
+  };
+  duckRestoreTimer = window.setTimeout(scheduleRestore, safeDur);
 }

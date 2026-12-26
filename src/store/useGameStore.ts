@@ -4,6 +4,11 @@ import { getStageDef, getTowerFloorConfig } from '@/data/chapters';
 import { GACHA_POOLS } from '@/data/gacha';
 import { STAR_META } from '@/data/factions';
 import { MALL_PRODUCTS } from '@/data/mall';
+import {
+  FLASH_DEALS,
+  FLASH_DEAL_MAP,
+  formatStageCode,
+} from '@/data/rankings';
 import { SPIRIT_MAP } from '@/data/spirits';
 import { createArtifactInstance } from '@/engine/artifactFactory';
 import {
@@ -44,6 +49,46 @@ const MAX_LEVEL = 240;
 const JADE_648_DAILY_LIMIT = 3;
 const MONTHLY_CARD_DAYS = 30;
 const DAY_MS = 24 * 3600 * 1000;
+const WORSHIP_REWARD_JADE = 388;
+const WORSHIP_REWARD_COPPER = 20000;
+const FLASH_DEAL_COOLDOWN_MS = 8 * 60 * 1000;
+const FLASH_DEAL_DURATION_MS = 15 * 60 * 1000;
+const MAX_MARQUEE_QUEUE = 12;
+
+let marqueeSeq = 1;
+
+function clampUnitVolume(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.min(1, value))
+    : fallback;
+}
+
+function normalizeSaveData(loaded: SaveData): SaveData {
+  return {
+    ...loaded,
+    mall: {
+      ...loaded.mall,
+      monthlyCardLastClaimDate: loaded.mall.monthlyCardLastClaimDate ?? '',
+      claimedSpecialIds: loaded.mall.claimedSpecialIds ?? [],
+    },
+    social: {
+      lastWorshipDate: loaded.social?.lastWorshipDate ?? '',
+      flashDealCooldownUntil: loaded.social?.flashDealCooldownUntil ?? 0,
+      claimedFlashDealIds: loaded.social?.claimedFlashDealIds ?? [],
+      lastBestRank: loaded.social?.lastBestRank,
+    },
+    settings: {
+      ...loaded.settings,
+      bgmMuted: loaded.settings.bgmMuted ?? false,
+      bgmVolume: clampUnitVolume(loaded.settings.bgmVolume, 0.45),
+      sfxVolume: clampUnitVolume(loaded.settings.sfxVolume, 0.85),
+      marqueeEnabled: loaded.settings.marqueeEnabled ?? true,
+      voiceEnabled: loaded.settings.voiceEnabled ?? true,
+      voiceVolume: clampUnitVolume(loaded.settings.voiceVolume, 0.9),
+      ultCutinMode: loaded.settings.ultCutinMode ?? 'all',
+    },
+  };
+}
 
 export function getTodayKey(now = Date.now()): string {
   return new Date(now).toISOString().slice(0, 10);
@@ -146,11 +191,19 @@ export function createInitialSave(now = Date.now()): SaveData {
       unlockedIds: ['xuangui', 'dangkang', 'lushu', 'jingwei'],
       claimedRewardIds: [],
     },
+    social: {
+      lastWorshipDate: '',
+      flashDealCooldownUntil: 0,
+      claimedFlashDealIds: [],
+    },
     settings: {
       muted: false,
       bgmMuted: false,
       bgmVolume: 0.45,
       sfxVolume: 0.85,
+      marqueeEnabled: true,
+      voiceEnabled: true,
+      voiceVolume: 0.9,
       ultCutinMode: 'all',
       autoUlt: true,
       battleSpeed: 1,
@@ -313,6 +366,20 @@ export interface RealmRewardReceipt {
   copper: number;
 }
 
+export type MarqueeTone = 'gold' | 'violet' | 'cinnabar';
+
+export interface MarqueeMessage {
+  id: number;
+  text: string;
+  tone: MarqueeTone;
+}
+
+export interface ActiveFlashDeal {
+  dealId: string;
+  expireAt: number;
+  triggerReason: 'defeat' | 'boss_clear';
+}
+
 export interface GameStoreState {
   hydrated: boolean;
   storagePersistStatus: 'pending' | 'granted' | 'denied' | 'unsupported';
@@ -320,6 +387,8 @@ export interface GameStoreState {
   activeTab: TabKey;
   settingsOpen: boolean;
   toast: { id: number; text: string } | null;
+  marqueeQueue: MarqueeMessage[];
+  activeFlashDeal: ActiveFlashDeal | null;
   save: SaveData;
 
   hydrate: () => Promise<void>;
@@ -328,6 +397,28 @@ export interface GameStoreState {
   setSettingsOpen: (open: boolean) => void;
   showToast: (text: string) => void;
   clearToast: () => void;
+
+  // v2.5 拟真社交剧场 / 跑马灯 / 奇遇礼包 / 语音设置
+  pushMarquee: (text: string, tone?: MarqueeTone) => void;
+  shiftMarquee: () => void;
+  toggleMarqueeEnabled: () => void;
+  toggleVoiceEnabled: () => void;
+  setVoiceVolume: (vol: number) => void;
+  claimLeaderboardWorship: () =>
+    | { ok: true; jade: number; copper: number }
+    | { ok: false; error: string };
+  triggerFlashDeal: (reason: 'defeat' | 'boss_clear') => boolean;
+  dismissFlashDeal: () => void;
+  claimFlashDeal: () =>
+    | {
+        ok: true;
+        dealName: string;
+        jade: number;
+        tickets: number;
+        breakStone: number;
+        simulatedRmb: number;
+      }
+    | { ok: false; error: string };
 
   claimAfkPreview: () => AfkClaimReceipt | null;
   toggleMuted: () => void;
@@ -413,6 +504,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   activeTab: 'campaign',
   settingsOpen: false,
   toast: null,
+  marqueeQueue: [],
+  activeFlashDeal: null,
   save: createInitialSave(),
 
   hydrate: async () => {
@@ -423,27 +516,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     if (loaded) {
       // 兼容补齐旧存档新增的可选字段
-      const normalized: SaveData = {
-        ...loaded,
-        mall: {
-          ...loaded.mall,
-          monthlyCardLastClaimDate: loaded.mall.monthlyCardLastClaimDate ?? '',
-          claimedSpecialIds: loaded.mall.claimedSpecialIds ?? [],
-        },
-        settings: {
-          ...loaded.settings,
-          bgmMuted: loaded.settings.bgmMuted ?? false,
-          bgmVolume:
-            typeof loaded.settings.bgmVolume === 'number' && Number.isFinite(loaded.settings.bgmVolume)
-              ? Math.max(0, Math.min(1, loaded.settings.bgmVolume))
-              : 0.45,
-          sfxVolume:
-            typeof loaded.settings.sfxVolume === 'number' && Number.isFinite(loaded.settings.sfxVolume)
-              ? Math.max(0, Math.min(1, loaded.settings.sfxVolume))
-              : 0.85,
-          ultCutinMode: loaded.settings.ultCutinMode ?? 'all',
-        },
-      };
+      const normalized = normalizeSaveData(loaded);
       set({
         save: normalized,
         hydrated: true,
@@ -486,6 +559,210 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   clearToast: () => set({ toast: null }),
+
+  pushMarquee: (text, tone = 'gold') => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    if (get().save.settings.marqueeEnabled === false) return;
+    const msg: MarqueeMessage = {
+      id: marqueeSeq++,
+      text: trimmed,
+      tone,
+    };
+    set((state) => ({
+      marqueeQueue: [...state.marqueeQueue, msg].slice(-MAX_MARQUEE_QUEUE),
+    }));
+  },
+
+  shiftMarquee: () => {
+    set((state) => ({
+      marqueeQueue: state.marqueeQueue.length > 0 ? state.marqueeQueue.slice(1) : [],
+    }));
+  },
+
+  toggleMarqueeEnabled: () => {
+    const current = get().save.settings.marqueeEnabled ?? true;
+    const nextFlag = !current;
+    const next: SaveData = {
+      ...get().save,
+      settings: {
+        ...get().save.settings,
+        marqueeEnabled: nextFlag,
+      },
+    };
+    set({
+      save: next,
+      ...(nextFlag ? {} : { marqueeQueue: [] }),
+    });
+    schedulePersist(next);
+  },
+
+  toggleVoiceEnabled: () => {
+    const current = get().save.settings.voiceEnabled ?? true;
+    const next: SaveData = {
+      ...get().save,
+      settings: {
+        ...get().save.settings,
+        voiceEnabled: !current,
+      },
+    };
+    set({ save: next });
+    schedulePersist(next);
+  },
+
+  setVoiceVolume: (vol) => {
+    const clamped = clampUnitVolume(vol, 0.9);
+    const next: SaveData = {
+      ...get().save,
+      settings: {
+        ...get().save.settings,
+        voiceVolume: clamped,
+      },
+    };
+    set({ save: next });
+    schedulePersist(next);
+  },
+
+  claimLeaderboardWorship: () => {
+    const { save, showToast, pushMarquee } = get();
+    const today = getTodayKey();
+    if (!save.settings.gmMode && save.social?.lastWorshipDate === today) {
+      return { ok: false, error: '今日全服膜拜回礼已领取，明日再来笑纳' };
+    }
+    const next: SaveData = {
+      ...save,
+      currencies: {
+        ...save.currencies,
+        jade: save.currencies.jade + WORSHIP_REWARD_JADE,
+        copper: save.currencies.copper + WORSHIP_REWARD_COPPER,
+      },
+      social: {
+        ...save.social,
+        lastWorshipDate: today,
+      },
+    };
+    set({ save: next });
+    schedulePersist(next);
+    showToast(
+      `已领全服膜拜回礼：仙玉+${WORSHIP_REWARD_JADE} 铜钱+${WORSHIP_REWARD_COPPER.toLocaleString('zh-CN')}`,
+    );
+    pushMarquee(
+      `【八荒膜拜】「${save.player.name}」勉为其难收下全服膜拜回礼，仙玉+${WORSHIP_REWARD_JADE}！`,
+      'gold',
+    );
+    return { ok: true, jade: WORSHIP_REWARD_JADE, copper: WORSHIP_REWARD_COPPER };
+  },
+
+  triggerFlashDeal: (reason) => {
+    const { save, activeFlashDeal } = get();
+    const now = Date.now();
+    const gmMode = save.settings.gmMode;
+
+    if (!gmMode) {
+      if (activeFlashDeal && activeFlashDeal.expireAt > now) {
+        return false;
+      }
+      if ((save.social?.flashDealCooldownUntil ?? 0) > now) {
+        return false;
+      }
+    }
+
+    const claimedIds = new Set(save.social?.claimedFlashDealIds ?? []);
+    const reasonMatches = FLASH_DEALS.filter(
+      (d) => (d.reasonHint === reason || d.reasonHint === 'any') && !claimedIds.has(d.id),
+    );
+    const unclaimedPool = FLASH_DEALS.filter((d) => !claimedIds.has(d.id));
+    const pool =
+      reasonMatches.length > 0
+        ? reasonMatches
+        : unclaimedPool.length > 0
+          ? unclaimedPool
+          : FLASH_DEALS;
+
+    const chosen = pool[Math.floor(Math.random() * pool.length) % pool.length];
+    const next: SaveData = {
+      ...save,
+      social: {
+        ...save.social,
+        flashDealCooldownUntil: gmMode ? 0 : now + FLASH_DEAL_COOLDOWN_MS,
+      },
+    };
+    set({
+      save: next,
+      activeFlashDeal: {
+        dealId: chosen.id,
+        expireAt: now + FLASH_DEAL_DURATION_MS,
+        triggerReason: reason,
+      },
+    });
+    schedulePersist(next);
+    return true;
+  },
+
+  dismissFlashDeal: () => {
+    if (get().activeFlashDeal !== null) {
+      set({ activeFlashDeal: null });
+    }
+  },
+
+  claimFlashDeal: () => {
+    const { save, activeFlashDeal, showToast, pushMarquee } = get();
+    if (!activeFlashDeal) {
+      return { ok: false, error: '当前暂无可领的奇遇礼包' };
+    }
+    if (activeFlashDeal.expireAt <= Date.now()) {
+      set({ activeFlashDeal: null });
+      return { ok: false, error: '奇遇礼包已过时辰，静候下次天降鸿福' };
+    }
+    const deal = FLASH_DEAL_MAP[activeFlashDeal.dealId];
+    if (!deal) {
+      set({ activeFlashDeal: null });
+      return { ok: false, error: '未找到对应奇遇礼包' };
+    }
+
+    const claimedIds = Array.from(
+      new Set([...(save.social?.claimedFlashDealIds ?? []), deal.id]),
+    );
+    const nextTotalRmb = save.mall.totalSimulatedRmb + deal.originalPriceRmb;
+    const nextVipLevel = calcVipTier(nextTotalRmb).level;
+
+    const next: SaveData = {
+      ...save,
+      currencies: {
+        ...save.currencies,
+        jade: save.currencies.jade + deal.rewards.jade,
+        summonTicket: save.currencies.summonTicket + deal.rewards.summonTicket,
+        breakStone: save.currencies.breakStone + deal.rewards.breakStone,
+        copper: save.currencies.copper + deal.rewards.copper,
+      },
+      mall: {
+        ...save.mall,
+        totalSimulatedRmb: nextTotalRmb,
+        vipExp: save.mall.vipExp + deal.vipExp,
+      },
+      social: {
+        ...save.social,
+        claimedFlashDealIds: claimedIds,
+      },
+    };
+    set({ save: next, activeFlashDeal: null });
+    schedulePersist(next);
+    showToast(
+      `空气黑卡 ¥0 秒付成功：仙玉+${deal.rewards.jade.toLocaleString('zh-CN')} 召灵符+${deal.rewards.summonTicket}`,
+    );
+    pushMarquee(
+      `【空气银行】「${save.player.name}」刷黑卡 ¥0 秒提「${deal.name}」（原价 ¥${deal.originalPriceRmb}），VIP${nextVipLevel} 光芒闪瞎八荒！`,
+      'cinnabar',
+    );
+    return {
+      ok: true,
+      dealName: deal.name,
+      jade: deal.rewards.jade,
+      tickets: deal.rewards.summonTicket,
+      breakStone: deal.rewards.breakStone,
+      simulatedRmb: deal.originalPriceRmb,
+    };
+  },
 
   claimAfkPreview: () => {
     const { save, showToast } = get();
@@ -642,28 +919,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   restoreFromCode: (code) => {
     const res = importSaveCode(code);
     if (!res.ok) return res;
-    const loaded = res.data;
-    const normalized: SaveData = {
-      ...loaded,
-      mall: {
-        ...loaded.mall,
-        monthlyCardLastClaimDate: loaded.mall.monthlyCardLastClaimDate ?? '',
-        claimedSpecialIds: loaded.mall.claimedSpecialIds ?? [],
-      },
-      settings: {
-        ...loaded.settings,
-        bgmMuted: loaded.settings.bgmMuted ?? false,
-        bgmVolume:
-          typeof loaded.settings.bgmVolume === 'number' && Number.isFinite(loaded.settings.bgmVolume)
-            ? Math.max(0, Math.min(1, loaded.settings.bgmVolume))
-            : 0.45,
-        sfxVolume:
-          typeof loaded.settings.sfxVolume === 'number' && Number.isFinite(loaded.settings.sfxVolume)
-            ? Math.max(0, Math.min(1, loaded.settings.sfxVolume))
-            : 0.85,
-        ultCutinMode: loaded.settings.ultCutinMode ?? 'all',
-      },
-    };
+    const normalized = normalizeSaveData(res.data);
     set({ save: normalized });
     void persistSave(normalized);
     get().showToast('存档恢复成功，山海灵脉已同步');
@@ -672,7 +928,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   resetAllData: async () => {
     const fresh = createInitialSave();
-    set({ save: fresh });
+    set({ save: fresh, marqueeQueue: [], activeFlashDeal: null });
     const backend = await persistSave(fresh);
     set({ saveBackend: backend });
     get().showToast('已重置为新存档');
@@ -773,6 +1029,32 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     set({ save: next });
     schedulePersist(next);
+
+    const highHits = rolled.results.filter(
+      (item) => item.rarity === 'SP' || item.rarity === 'SSR',
+    );
+    if (highHits.length > 0 && next.settings.marqueeEnabled !== false) {
+      const hasSp = highHits.some((item) => item.rarity === 'SP');
+      const featured =
+        highHits.find((item) => item.rarity === 'SP') ?? highHits[0];
+      const spiritName = SPIRIT_MAP[featured.spiritId]?.name ?? featured.spiritId;
+      if (hasSp) {
+        get().pushMarquee(
+          highHits.length >= 2
+            ? `【鸿蒙异象】「${next.player.name}」十连欧气爆棚连出 ${highHits.length} 金，迎请太古 SP「${spiritName}」，全服酸成柠檬精！`
+            : `【鸿蒙神谕】「${next.player.name}」一发入魂请出太古 SP「${spiritName}」，八荒修士纷纷跪求沾欧气！`,
+          'cinnabar',
+        );
+      } else {
+        get().pushMarquee(
+          highHits.length >= 2
+            ? `【金光冲霄】「${next.player.name}」欧皇附体连出 ${highHits.length} 尊 SSR（领衔「${spiritName}」），非酋连夜退群！`
+            : `【祥云入阵】「${next.player.name}」在灵坛喜提 SSR「${spiritName}」，山海群仙贺电已发！`,
+          'gold',
+        );
+      }
+    }
+
     return {
       ok: true,
       poolId,
@@ -920,6 +1202,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     set({ save: next });
     schedulePersist(next);
+
+    if (product.priceRmb >= 30 && next.settings.marqueeEnabled !== false) {
+      get().pushMarquee(
+        `【空气银行】「${next.player.name}」轻挥黑卡 ¥0 秒提「${product.name}」（原价 ¥${product.priceRmb}），尊贵 VIP${newVipLevel} 威震八荒！`,
+        product.priceRmb >= 198 ? 'cinnabar' : 'gold',
+      );
+    }
 
     return {
       ok: true,
@@ -1311,6 +1600,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ save: next });
     schedulePersist(next);
 
+    if (
+      isFirstClear &&
+      (stageDef.stageIndex === 5 || stageDef.stageIndex === 10 || stageDef.isBoss) &&
+      next.settings.marqueeEnabled !== false
+    ) {
+      get().pushMarquee(
+        `【八荒捷报】「${next.player.name}」单骑首破第 ${formatStageCode(stageDef.globalStage)} 关「${stageDef.name}」，守关大妖含泪写检讨！`,
+        'cinnabar',
+      );
+    }
+
     return {
       globalStage: stageDef.globalStage,
       isFirstClear,
@@ -1354,6 +1654,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     };
     set({ save: next });
     schedulePersist(next);
+
+    if (isNewRecord && cfg.floor % 5 === 0 && next.settings.marqueeEnabled !== false) {
+      get().pushMarquee(
+        `【不周登顶】「${next.player.name}」首破不周山第 ${cfg.floor} 层，把守关妖王打得连夜辞职！`,
+        'violet',
+      );
+    }
 
     return {
       floor: cfg.floor,

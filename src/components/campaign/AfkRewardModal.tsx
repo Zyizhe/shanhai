@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ARTIFACT_SET_MAP,
@@ -9,6 +9,7 @@ import { RARITY_META } from '@/data/factions';
 import { formatDuration, formatNumber } from '@/engine/formulas';
 import type { AfkClaimReceipt } from '@/store/useGameStore';
 import type { ArtifactStatKey, Rarity } from '@/types/game';
+import { emitRewardFly, type FlyRewardItem } from '@/utils/rewardFlyer';
 import { playTap } from '@/utils/sfx';
 import { SealBadge } from '@/components/common/SealBadge';
 import {
@@ -42,17 +43,56 @@ function formatArtifactMainStat(stat: ArtifactStatKey, value: number): string {
 }
 
 export function AfkRewardModal({ receipt, onClose }: AfkRewardModalProps) {
+  const claimBtnRef = useRef<HTMLButtonElement | null>(null);
+  const emittedForRef = useRef<AfkClaimReceipt | null>(null);
+
+  const handleClaimAndClose = useCallback(() => {
+    if (receipt && emittedForRef.current !== receipt) {
+      emittedForRef.current = receipt;
+      const items: FlyRewardItem[] = [];
+      if (receipt.copper > 0) {
+        const copperCount =
+          receipt.copper >= 50000
+            ? 14
+            : receipt.copper >= 10000
+              ? 12
+              : receipt.copper >= 2000
+                ? 10
+                : 8;
+        items.push({ kind: 'copper', count: copperCount });
+      }
+      if (receipt.artifacts.length > 0) {
+        items.push({
+          kind: 'artifact',
+          count: Math.min(8, Math.max(3, receipt.artifacts.length * 3)),
+        });
+      }
+      if (items.length > 0) {
+        const rect = claimBtnRef.current?.getBoundingClientRect();
+        emitRewardFly({
+          originX: rect ? rect.left + rect.width / 2 : undefined,
+          originY: rect ? rect.top + rect.height / 2 : undefined,
+          items,
+        });
+      }
+    }
+    playTap();
+    onClose();
+  }, [receipt, onClose]);
+
   useEffect(() => {
-    if (!receipt) return;
+    if (!receipt) {
+      emittedForRef.current = null;
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        playTap();
-        onClose();
+        handleClaimAndClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [receipt, onClose]);
+  }, [receipt, handleClaimAndClose]);
 
   if (!receipt) return null;
 
@@ -65,10 +105,7 @@ export function AfkRewardModal({ receipt, onClose }: AfkRewardModalProps) {
     <div
       className="absolute inset-0 z-[55] flex items-center justify-center p-3.5"
       style={{ backgroundColor: 'rgba(23, 22, 20, 0.7)' }}
-      onClick={() => {
-        playTap();
-        onClose();
-      }}
+      onClick={handleClaimAndClose}
     >
       <div
         role="dialog"
@@ -94,10 +131,7 @@ export function AfkRewardModal({ receipt, onClose }: AfkRewardModalProps) {
             </div>
             <button
               type="button"
-              onClick={() => {
-                playTap();
-                onClose();
-              }}
+              onClick={handleClaimAndClose}
               aria-label="关闭开匣回执"
               className="btn-chop-paper flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] text-[#171614]"
             >
@@ -227,11 +261,9 @@ export function AfkRewardModal({ receipt, onClose }: AfkRewardModalProps) {
           {/* 底部确认按钮 */}
           <div className="shrink-0 border-t border-[#171614]/12 bg-[#EDE6D8]/65 px-3 py-2.5">
             <button
+              ref={claimBtnRef}
               type="button"
-              onClick={() => {
-                playTap();
-                onClose();
-              }}
+              onClick={handleClaimAndClose}
               className="btn-chop-cinnabar flex h-[40px] w-full items-center justify-center rounded-[10px] text-[14px] font-bold tracking-[0.12em] text-[#FAF7F0]"
             >
               收入囊中

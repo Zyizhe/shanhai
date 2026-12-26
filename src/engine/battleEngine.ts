@@ -1,3 +1,4 @@
+import { calcActiveBonds, type BondDef, type BondStatBonus } from '@/data/bonds';
 import { FACTIONS } from '@/data/factions';
 import { SPIRIT_MAP } from '@/data/spirits';
 import {
@@ -142,6 +143,28 @@ export type BattleEvent =
       x: number;
       y: number;
       text: string;
+    }
+  | {
+      id: number;
+      type: 'bond_activate';
+      side: 'ally' | 'enemy';
+      bondIds: string[];
+      bondNames: string[];
+    }
+  | {
+      id: number;
+      type: 'bond_combo';
+      side: 'ally' | 'enemy';
+      bondId: string;
+      bondName: string;
+      fromUid: string;
+      toUid: string;
+      fromX: number;
+      fromY: number;
+      toX: number;
+      toY: number;
+      color: string;
+      desc: string;
     };
 
 export interface BattleState {
@@ -155,6 +178,8 @@ export interface BattleState {
   nextEventId: number;
   allyResonance: ResonanceTier | null;
   enemyResonance: ResonanceTier | null;
+  activeAllyBonds: BondDef[];
+  activeEnemyBonds: BondDef[];
   totalDamageByUid: Record<string, number>;
   totalHealingByUid: Record<string, number>;
   totalTakenByUid: Record<string, number>;
@@ -376,6 +401,102 @@ export function buildEnemyBattleUnits(enemies: EnemyTemplate[]): {
   return { units, resonance };
 }
 
+function getSideBonds(state: BattleState, side: 'ally' | 'enemy'): BondDef[] {
+  return side === 'ally' ? state.activeAllyBonds : state.activeEnemyBonds;
+}
+
+function getSideBondBonus(
+  state: BattleState,
+  side: 'ally' | 'enemy',
+): Required<BondStatBonus> {
+  const bonds = getSideBonds(state, side);
+  const sum: Required<BondStatBonus> = {
+    atkPct: 0,
+    hpPct: 0,
+    critRate: 0,
+    critDmg: 0,
+    spdFlat: 0,
+    healPct: 0,
+    dmgReducePct: 0,
+    enemyDefBreakPct: 0,
+  };
+  for (const bond of bonds) {
+    sum.atkPct += bond.statBonus.atkPct ?? 0;
+    sum.hpPct += bond.statBonus.hpPct ?? 0;
+    sum.critRate += bond.statBonus.critRate ?? 0;
+    sum.critDmg += bond.statBonus.critDmg ?? 0;
+    sum.spdFlat += bond.statBonus.spdFlat ?? 0;
+    sum.healPct += bond.statBonus.healPct ?? 0;
+    sum.dmgReducePct += bond.statBonus.dmgReducePct ?? 0;
+    sum.enemyDefBreakPct += bond.statBonus.enemyDefBreakPct ?? 0;
+  }
+  return sum;
+}
+
+function findActiveBond(
+  state: BattleState,
+  side: 'ally' | 'enemy',
+  bondId: string,
+): BondDef | undefined {
+  return getSideBonds(state, side).find((b) => b.id === bondId);
+}
+
+function applyOpeningBondEffects(
+  state: BattleState,
+  side: 'ally' | 'enemy',
+  bonds: BondDef[],
+): void {
+  if (bonds.length === 0) return;
+  const bonus = getSideBondBonus(state, side);
+
+  for (const unit of state.units) {
+    if (unit.side !== side) continue;
+    if (bonus.atkPct > 0) {
+      unit.atk = Math.max(1, Math.floor(unit.atk * (1 + bonus.atkPct)));
+    }
+    if (bonus.hpPct > 0) {
+      const oldMaxHp = Math.max(1, unit.maxHp);
+      const newMaxHp = Math.max(1, Math.floor(oldMaxHp * (1 + bonus.hpPct)));
+      unit.maxHp = newMaxHp;
+      unit.hp = newMaxHp;
+      if (unit.shield > 0) {
+        unit.shield = Math.floor((unit.shield * newMaxHp) / oldMaxHp);
+      }
+    }
+    if (bonus.critRate > 0) {
+      unit.critRate = Math.min(1, unit.critRate + bonus.critRate);
+    }
+    if (bonus.critDmg > 0) {
+      unit.critDmg += bonus.critDmg;
+    }
+    if (bonus.spdFlat !== 0) {
+      unit.spd = Math.max(1, unit.spd + bonus.spdFlat);
+    }
+  }
+
+  if (bonus.enemyDefBreakPct > 0) {
+    for (const opp of state.units) {
+      if (opp.side === side || !opp.alive) continue;
+      opp.armorBreakTimer = Math.max(opp.armorBreakTimer, 8);
+      pushEvent(state, {
+        type: 'floating_text',
+        targetUid: opp.uid,
+        x: opp.homeX,
+        y: opp.homeY - 10,
+        text: '天机破甲',
+        tone: 'status',
+      });
+    }
+  }
+
+  pushEvent(state, {
+    type: 'bond_activate',
+    side,
+    bondIds: bonds.map((b) => b.id),
+    bondNames: bonds.map((b) => b.name),
+  });
+}
+
 export function createBattleState(params: {
   allies: BattleUnit[];
   enemies: BattleUnit[];
@@ -385,6 +506,9 @@ export function createBattleState(params: {
   enemyResonance?: ResonanceTier | null;
   seed?: number;
 }): BattleState {
+  const activeAllyBonds = calcActiveBonds(params.allies.map((u) => u.spiritId));
+  const activeEnemyBonds = calcActiveBonds(params.enemies.map((u) => u.spiritId));
+
   const state: BattleState = {
     mode: params.mode,
     title: params.title,
@@ -396,12 +520,18 @@ export function createBattleState(params: {
     nextEventId: 1,
     allyResonance: params.allyResonance ?? null,
     enemyResonance: params.enemyResonance ?? null,
+    activeAllyBonds,
+    activeEnemyBonds,
     totalDamageByUid: {},
     totalHealingByUid: {},
     totalTakenByUid: {},
     dotTickAccum: 0,
     rngSeed: (params.seed ?? Date.now()) >>> 0 || 12345,
   };
+
+  // 开局宿命羁绊常驻光环注入与开场破绽
+  applyOpeningBondEffects(state, 'ally', activeAllyBonds);
+  applyOpeningBondEffects(state, 'enemy', activeEnemyBonds);
 
   // 开局被动（白泽破绽、重明先手暴击能量）
   for (const unit of state.units) {
@@ -475,7 +605,8 @@ function healUnit(
   amount: number,
 ): void {
   if (!target.alive || target.eggTimer > 0 || target.antiHealTimer > 0) return;
-  const boost = healer.activeSets.includes('nvwa') ? 1.3 : 1;
+  const bondHealMult = 1 + getSideBondBonus(state, healer.side).healPct;
+  const boost = (healer.activeSets.includes('nvwa') ? 1.3 : 1) * bondHealMult;
   const actual = Math.max(1, Math.floor(amount * boost));
   const before = target.hp;
   target.hp = Math.min(target.maxHp, target.hp + actual);
@@ -593,14 +724,19 @@ function applyDamageToTarget(
       dmgBonus += 0.25;
     }
 
-    let dmgReduce = 0;
+    let dmgReduce = getSideBondBonus(state, target.side).dmgReducePct;
     if (target.activeSets.includes('pangu')) dmgReduce += 0.18;
     if (target.spiritId === 'luwu' && target.shield > 0) dmgReduce += 0.25;
     if (target.spiritId === 'kunpeng' && !target.kunForm) dmgReduce += 0.2;
 
+    const openingDefBreak =
+      state.elapsed < 8 && target.armorBreakTimer > 0
+        ? getSideBondBonus(state, attacker.side).enemyDefBreakPct
+        : 0;
     const ignoreDefPct = Math.min(
       0.8,
       (target.armorBreakTimer > 0 ? 0.3 : 0) +
+        openingDefBreak +
         (isCrit && attacker.activeSets.includes('xuanyuan') ? 0.25 : 0) +
         (options.ignoreDefExtra ?? 0),
     );
@@ -1130,6 +1266,231 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
         pushVfxEvent(state, actor, { kind: pickVfxForFaction(actor.faction), toX: target.homeX, toY: target.homeY, color: FACTIONS[actor.faction].color, isCrit: hit.isCrit, isUlt: true });
       }
       break;
+    }
+  }
+
+  // 宿命羁绊大招连携追击（直接结算，绝不递归调用 executeUltimate）
+  triggerBondCombosOnUlt(state, actor);
+}
+
+function triggerBondCombosOnUlt(state: BattleState, actor: BattleUnit): void {
+  const livingAllies = getLivingAllies(state, actor);
+
+  if (actor.spiritId === 'zhurong') {
+    const bond = findActiveBond(state, actor.side, 'zhuye_fentian');
+    const zhulong = livingAllies.find((u) => u.spiritId === 'zhulong');
+    if (bond && zhulong) {
+      zhulong.energy = Math.min(100, zhulong.energy + 30);
+      const target = getLivingOpponents(state, actor).sort((a, b) => b.atk - a.atk)[0];
+      if (target) {
+        zhulong.lungeTimer = Math.max(zhulong.lungeTimer, 0.24);
+        const hit = applyDamageToTarget(state, zhulong, target, { skillMult: 1.1 });
+        pushVfxEvent(state, zhulong, {
+          kind: 'aurora',
+          toX: target.homeX,
+          toY: target.homeY,
+          color: '#1B4163',
+          isCrit: hit.isCrit,
+          isUlt: false,
+        });
+      }
+      pushEvent(state, {
+        type: 'bond_combo',
+        side: actor.side,
+        bondId: bond.id,
+        bondName: bond.name,
+        fromUid: actor.uid,
+        toUid: zhulong.uid,
+        fromX: actor.homeX,
+        fromY: actor.homeY,
+        toX: zhulong.homeX,
+        toY: zhulong.homeY,
+        color: bond.accentColor,
+        desc: target ? '回能+30 · 极光追击' : '烛龙回能+30',
+      });
+    }
+  } else if (actor.spiritId === 'jiuweihu') {
+    const bond = findActiveBond(state, actor.side, 'chiqing_shuangjue');
+    const fenghuang = livingAllies.find((u) => u.spiritId === 'fenghuang');
+    if (bond && fenghuang) {
+      const target = choosePrimaryTarget(state, fenghuang, 'front');
+      if (target) {
+        fenghuang.lungeTimer = Math.max(fenghuang.lungeTimer, 0.24);
+        const hit = applyDamageToTarget(state, fenghuang, target, { skillMult: 1.15 });
+        if (target.alive) {
+          target.burnStacks = Math.min(5, target.burnStacks + 1);
+          target.burnTimer = Math.max(target.burnTimer, 5);
+          target.burnOwnerAtk = Math.max(target.burnOwnerAtk, fenghuang.atk);
+        }
+        pushVfxEvent(state, fenghuang, {
+          kind: 'fire',
+          toX: target.homeX,
+          toY: target.homeY,
+          color: bond.accentColor,
+          isCrit: hit.isCrit,
+          isUlt: false,
+        });
+        pushEvent(state, {
+          type: 'bond_combo',
+          side: actor.side,
+          bondId: bond.id,
+          bondName: bond.name,
+          fromUid: actor.uid,
+          toUid: fenghuang.uid,
+          fromX: actor.homeX,
+          fromY: actor.homeY,
+          toX: fenghuang.homeX,
+          toY: fenghuang.homeY,
+          color: bond.accentColor,
+          desc: '灼炎羽箭 · 灼烧+1',
+        });
+      }
+    }
+  } else if (actor.spiritId === 'luwu') {
+    const bond = findActiveBond(state, actor.side, 'kunlun_buqu');
+    const xingtian = livingAllies.find((u) => u.spiritId === 'xingtian');
+    if (bond && xingtian) {
+      xingtian.energy = Math.min(100, xingtian.energy + 20);
+      xingtian.speedUpTimer = Math.max(xingtian.speedUpTimer, 5);
+      pushEvent(state, {
+        type: 'floating_text',
+        targetUid: xingtian.uid,
+        x: xingtian.homeX,
+        y: xingtian.homeY - 10,
+        text: '狂战+20',
+        tone: 'status',
+      });
+      pushVfxEvent(state, actor, {
+        kind: 'shield',
+        toX: xingtian.homeX,
+        toY: xingtian.homeY,
+        color: bond.accentColor,
+        isCrit: false,
+        isUlt: false,
+      });
+      pushEvent(state, {
+        type: 'bond_combo',
+        side: actor.side,
+        bondId: bond.id,
+        bondName: bond.name,
+        fromUid: actor.uid,
+        toUid: xingtian.uid,
+        fromX: actor.homeX,
+        fromY: actor.homeY,
+        toX: xingtian.homeX,
+        toY: xingtian.homeY,
+        color: bond.accentColor,
+        desc: '回能+20 · 狂战5秒',
+      });
+    }
+  } else if (actor.spiritId === 'dangkang') {
+    const bond = findActiveBond(state, actor.side, 'dongshan_fengrang');
+    const jumang = livingAllies.find((u) => u.spiritId === 'jumang');
+    if (bond && jumang) {
+      const lowAlly = livingAllies.sort(
+        (a, b) => a.hp / a.maxHp - b.hp / b.maxHp,
+      )[0];
+      if (lowAlly) {
+        grantShield(state, actor, lowAlly, actor.maxHp * 0.18);
+        pushVfxEvent(state, jumang, {
+          kind: 'heal',
+          toX: lowAlly.homeX,
+          toY: lowAlly.homeY,
+          color: bond.accentColor,
+          isCrit: false,
+          isUlt: false,
+        });
+        pushEvent(state, {
+          type: 'bond_combo',
+          side: actor.side,
+          bondId: bond.id,
+          bondName: bond.name,
+          fromUid: actor.uid,
+          toUid: jumang.uid,
+          fromX: actor.homeX,
+          fromY: actor.homeY,
+          toX: jumang.homeX,
+          toY: jumang.homeY,
+          color: bond.accentColor,
+          desc: '春木护盾 18%生命',
+        });
+      }
+    }
+  } else if (actor.spiritId === 'kunpeng') {
+    const bond = findActiveBond(state, actor.side, 'cangming_leinu');
+    const yinglong = livingAllies.find((u) => u.spiritId === 'yinglong');
+    if (bond && yinglong) {
+      const livingOpps = getLivingOpponents(state, actor);
+      const frontOpps = livingOpps.filter((u) => u.slot < 2);
+      const targets = frontOpps.length > 0 ? frontOpps : livingOpps.slice(0, 1);
+      if (targets.length > 0) {
+        yinglong.lungeTimer = Math.max(yinglong.lungeTimer, 0.24);
+        for (const t of targets) {
+          const hit = applyDamageToTarget(state, yinglong, t, { skillMult: 1.05 });
+          pushVfxEvent(state, yinglong, {
+            kind: 'thunder',
+            toX: t.homeX,
+            toY: t.homeY,
+            color: bond.accentColor,
+            isCrit: hit.isCrit,
+            isUlt: false,
+          });
+        }
+        pushEvent(state, {
+          type: 'bond_combo',
+          side: actor.side,
+          bondId: bond.id,
+          bondName: bond.name,
+          fromUid: actor.uid,
+          toUid: yinglong.uid,
+          fromX: actor.homeX,
+          fromY: actor.homeY,
+          toX: yinglong.homeX,
+          toY: yinglong.homeY,
+          color: bond.accentColor,
+          desc: '感电雷击 · 前排',
+        });
+      }
+    }
+  } else if (actor.spiritId === 'baize') {
+    const bond = findActiveBond(state, actor.side, 'baize_tianji');
+    if (bond) {
+      const partners = livingAllies.filter(
+        (u) => u.spiritId === 'bifang' || u.spiritId === 'xiangliu',
+      );
+      for (const partner of partners) {
+        partner.energy = Math.min(100, partner.energy + 25);
+        pushEvent(state, {
+          type: 'floating_text',
+          targetUid: partner.uid,
+          x: partner.homeX,
+          y: partner.homeY - 10,
+          text: '天机+25',
+          tone: 'status',
+        });
+        pushVfxEvent(state, actor, {
+          kind: 'aurora',
+          toX: partner.homeX,
+          toY: partner.homeY,
+          color: bond.accentColor,
+          isCrit: false,
+          isUlt: false,
+        });
+        pushEvent(state, {
+          type: 'bond_combo',
+          side: actor.side,
+          bondId: bond.id,
+          bondName: bond.name,
+          fromUid: actor.uid,
+          toUid: partner.uid,
+          fromX: actor.homeX,
+          fromY: actor.homeY,
+          toX: partner.homeX,
+          toY: partner.homeY,
+          color: bond.accentColor,
+          desc: '天机回能 +25',
+        });
+      }
     }
   }
 }

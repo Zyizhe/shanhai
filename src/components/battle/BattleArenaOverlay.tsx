@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BattleUltCutin, type UltCutinPayload } from '@/components/battle/BattleUltCutin';
 import { SealBadge } from '@/components/common/SealBadge';
@@ -17,6 +17,7 @@ import {
   IconSword,
 } from '@/components/common/WoodcutIcons';
 import { ARTIFACT_SET_MAP, ARTIFACT_SLOT_META } from '@/data/artifacts';
+import type { BondDef } from '@/data/bonds';
 import { CHAPTERS } from '@/data/chapters';
 import { FACTIONS, RARITY_META } from '@/data/factions';
 import { SPIRIT_MAP } from '@/data/spirits';
@@ -47,6 +48,7 @@ import type {
   Rarity,
 } from '@/types/game';
 import { setBgmScene } from '@/utils/bgm';
+import { emitRewardFly, type FlyRewardItem } from '@/utils/rewardFlyer';
 import {
   playDefeat,
   playDodge,
@@ -118,6 +120,22 @@ interface ImpactSpark {
   duration: number;
 }
 
+interface BondArcParticle {
+  fromXPct: number;
+  fromYPct: number;
+  toXPct: number;
+  toYPct: number;
+  bondName: string;
+  color: string;
+  age: number;
+  duration: number;
+}
+
+interface BondBannerState {
+  id: number;
+  names: string[];
+}
+
 interface UltBannerState {
   id: number;
   unitName: string;
@@ -170,6 +188,7 @@ interface BattleSnapshot {
   maxDuration: number;
   allyResonanceLabel: string | null;
   enemyResonanceLabel: string | null;
+  activeAllyBonds: BondDef[];
   units: UnitSnapshot[];
   totalDamageByUid: Record<string, number>;
   totalHealingByUid: Record<string, number>;
@@ -442,6 +461,7 @@ function snapshotBattle(state: BattleState): BattleSnapshot {
     maxDuration: state.maxDuration,
     allyResonanceLabel: state.allyResonance?.label ?? null,
     enemyResonanceLabel: state.enemyResonance?.label ?? null,
+    activeAllyBonds: state.activeAllyBonds ?? [],
     totalDamageByUid: { ...state.totalDamageByUid },
     totalHealingByUid: { ...(state.totalHealingByUid ?? {}) },
     totalTakenByUid: { ...(state.totalTakenByUid ?? {}) },
@@ -989,6 +1009,151 @@ function drawVfxParticle(
   ctx.restore();
 }
 
+function drawBondComboArc(
+  ctx: CanvasRenderingContext2D,
+  arc: BondArcParticle,
+  w: number,
+  h: number,
+): void {
+  const t = Math.min(1, arc.age / arc.duration);
+  const alpha =
+    t < 0.14 ? t / 0.14 : t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
+
+  const fx = (arc.fromXPct / 100) * w;
+  const fy = (arc.fromYPct / 100) * h;
+  const tx = (arc.toXPct / 100) * w;
+  const ty = (arc.toYPct / 100) * h;
+
+  const dx = tx - fx;
+  const dy = ty - fy;
+  const dist = Math.max(1, Math.hypot(dx, dy));
+  const mx = (fx + tx) / 2;
+  const my = (fy + ty) / 2;
+
+  // 垂直法线偏移（同列上下连携时向战场内侧弯曲，保证双层光弧饱满可见）
+  let nx = -dy / dist;
+  let ny = dx / dist;
+  if (Math.abs(ny) > Math.abs(nx)) {
+    if (ny > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+  } else {
+    const towardCenter = mx < w / 2 ? 1 : -1;
+    if (nx * towardCenter < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+  }
+  const arch = Math.min(72, Math.max(36, dist * 0.42));
+  const cx = Math.max(18, Math.min(w - 18, mx + nx * arch));
+  const cy = Math.max(24, Math.min(h - 24, my + ny * arch));
+
+  const evalQuad = (u: number) => {
+    const inv = 1 - u;
+    return {
+      x: inv * inv * fx + 2 * inv * u * cx + u * u * tx,
+      y: inv * inv * fy + 2 * inv * u * cy + u * u * ty,
+    };
+  };
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.lineCap = 'round';
+
+  // 两端法阵波纹（纯描边圆环，无滤镜模糊）
+  for (const [ex, ey] of [
+    [fx, fy],
+    [tx, ty],
+  ]) {
+    const rOuter = 12 + t * 28;
+    const rInner = 7 + t * 16;
+    ctx.beginPath();
+    ctx.arc(ex, ey, rOuter, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(245, 197, 66, 0.56)';
+    ctx.lineWidth = Math.max(0.8, 2.4 * (1 - t * 0.65));
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(ex, ey, rInner, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FFF7D1';
+    ctx.lineWidth = Math.max(0.6, 1.5 * (1 - t * 0.55));
+    ctx.stroke();
+  }
+
+  // 外层暖金半透光晕弧线
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.quadraticCurveTo(cx, cy, tx, ty);
+  ctx.strokeStyle = 'rgba(232, 179, 58, 0.36)';
+  ctx.lineWidth = 9.5 - t * 3.8;
+  ctx.stroke();
+
+  // 中层金色能量弧线
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.quadraticCurveTo(cx, cy, tx, ty);
+  ctx.strokeStyle = '#F5C542';
+  ctx.lineWidth = 4.2 - t * 1.6;
+  ctx.stroke();
+
+  // 内层炽白金核心弧线
+  ctx.beginPath();
+  ctx.moveTo(fx, fy);
+  ctx.quadraticCurveTo(cx, cy, tx, ty);
+  ctx.strokeStyle = '#FFFDF0';
+  ctx.lineWidth = 1.9 - t * 0.7;
+  ctx.stroke();
+
+  // 沿曲线疾驰的金色灵珠与尾迹
+  const headU = Math.min(1, t * 1.48);
+  for (let k = 4; k >= 0; k--) {
+    const u = headU - k * 0.05;
+    if (u < 0 || u > 1) continue;
+    const pt = evalQuad(u);
+    const orbR = k === 0 ? 5.6 : 4.2 - k * 0.65;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, orbR * 1.65, 0, Math.PI * 2);
+    ctx.fillStyle =
+      k === 0 ? 'rgba(255, 240, 168, 0.55)' : `rgba(245, 197, 66, ${(0.36 - k * 0.06).toFixed(2)})`;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, orbR, 0, Math.PI * 2);
+    ctx.fillStyle = k === 0 ? '#FFFFFF' : '#FDE047';
+    ctx.fill();
+  }
+
+  // 弧线中点上方飘浮徽标「羁绊连携 · <bondName>」
+  const midPt = evalQuad(0.5);
+  const labelText = `羁绊连携 · ${arc.bondName}`;
+  const riseY = t * 16;
+  const pop = t < 0.16 ? 0.78 + (t / 0.16) * 0.28 : t < 0.26 ? 1.06 - ((t - 0.16) / 0.1) * 0.06 : 1;
+
+  ctx.font = '800 10.5px "PingFang SC", "Songti SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(labelText).width;
+  const pw = tw + 16;
+  const ph = 19;
+  const bx = Math.max(pw / 2 + 8, Math.min(w - pw / 2 - 8, midPt.x));
+  const by = Math.max(20, Math.min(h - 20, midPt.y - 16 - riseY));
+
+  ctx.translate(bx, by);
+  ctx.scale(pop, pop);
+  drawRoundRect(ctx, -pw / 2, -ph / 2, pw, ph, 9.5);
+  ctx.fillStyle = 'rgba(42, 22, 14, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = '#F5D276';
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFF4C8';
+  ctx.fillText(labelText, 0, 0.5);
+
+  ctx.restore();
+}
+
 function drawFloatingText(
   ctx: CanvasRenderingContext2D,
   ft: FloatingTextParticle,
@@ -1212,6 +1377,7 @@ export function BattleArenaOverlay({
   const [retryNonce, setRetryNonce] = useState(0);
   const [snapshot, setSnapshot] = useState<BattleSnapshot | null>(null);
   const [ultBanner, setUltBanner] = useState<UltBannerState | null>(null);
+  const [bondBanner, setBondBanner] = useState<BondBannerState | null>(null);
   const [ultCutin, setUltCutin] = useState<UltCutinPayload | null>(null);
   const [shakeKind, setShakeKind] = useState<'none' | 'sm' | 'lg'>('none');
   const [hitstopActive, setHitstopActive] = useState(false);
@@ -1227,6 +1393,7 @@ export function BattleArenaOverlay({
   const lastDodgeSfxAtRef = useRef(0);
   const lastFallSfxAtRef = useRef(0);
   const lastUltSfxAtRef = useRef(0);
+  const lastBondSfxAtRef = useRef(0);
   const lastSnapAtRef = useRef(0);
   const hitstopRef = useRef(0);
   const hitstopCooldownRef = useRef(0);
@@ -1245,8 +1412,10 @@ export function BattleArenaOverlay({
   const floatingTextsRef = useRef<FloatingTextParticle[]>([]);
   const vfxListRef = useRef<VfxParticle[]>([]);
   const sparksRef = useRef<ImpactSpark[]>([]);
+  const bondArcsRef = useRef<BondArcParticle[]>([]);
 
   const ultTimerRef = useRef<number | null>(null);
+  const bondBannerTimerRef = useRef<number | null>(null);
   const cutinTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const shakeRafRef = useRef<number | null>(null);
@@ -1774,9 +1943,39 @@ export function BattleArenaOverlay({
           } else {
             deathParticlesSpawnedRef.current.delete(ev.unitUid);
           }
+        } else if (ev.type === 'bond_activate') {
+          if (ev.side === 'ally' && ev.bondNames.length > 0) {
+            spawnedAnyImportant = true;
+            setBondBanner({ id: ev.id, names: ev.bondNames });
+            if (bondBannerTimerRef.current !== null) {
+              window.clearTimeout(bondBannerTimerRef.current);
+            }
+            bondBannerTimerRef.current = window.setTimeout(() => {
+              setBondBanner(null);
+              bondBannerTimerRef.current = null;
+            }, 1350);
+          }
+        } else if (ev.type === 'bond_combo') {
+          bondArcsRef.current.push({
+            fromXPct: ev.fromX,
+            fromYPct: ev.fromY,
+            toXPct: ev.toX,
+            toYPct: ev.toY,
+            bondName: ev.bondName,
+            color: ev.color || '#F5C542',
+            age: 0,
+            duration: 0.85,
+          });
+          if (now - lastBondSfxAtRef.current > 240) {
+            lastBondSfxAtRef.current = now;
+            playUltCast();
+          }
         }
       }
 
+      if (bondArcsRef.current.length > 16) {
+        bondArcsRef.current.splice(0, bondArcsRef.current.length - 16);
+      }
       if (floatingTextsRef.current.length > 52) {
         floatingTextsRef.current.splice(0, floatingTextsRef.current.length - 52);
       }
@@ -1812,8 +2011,10 @@ export function BattleArenaOverlay({
     floatingTextsRef.current = [];
     vfxListRef.current = [];
     sparksRef.current = [];
+    bondArcsRef.current = [];
     setReceipt(null);
     setUltBanner(null);
+    setBondBanner(null);
     setUltCutin(null);
     setShakeKind('none');
     setHitstopActive(false);
@@ -2042,6 +2243,17 @@ export function BattleArenaOverlay({
             }
           }
 
+          const bondArcs = bondArcsRef.current;
+          for (let i = bondArcs.length - 1; i >= 0; i--) {
+            const arc = bondArcs[i];
+            arc.age += vfxDt;
+            if (arc.age >= arc.duration) {
+              bondArcs.splice(i, 1);
+            } else {
+              drawBondComboArc(ctx, arc, sized.width, sized.height);
+            }
+          }
+
           const texts = floatingTextsRef.current;
           for (let i = texts.length - 1; i >= 0; i--) {
             const ft = texts[i];
@@ -2075,6 +2287,10 @@ export function BattleArenaOverlay({
       if (ultTimerRef.current !== null) {
         window.clearTimeout(ultTimerRef.current);
         ultTimerRef.current = null;
+      }
+      if (bondBannerTimerRef.current !== null) {
+        window.clearTimeout(bondBannerTimerRef.current);
+        bondBannerTimerRef.current = null;
       }
       if (cutinTimerRef.current !== null) {
         window.clearTimeout(cutinTimerRef.current);
@@ -2136,6 +2352,7 @@ export function BattleArenaOverlay({
     floatingTextsRef.current = [];
     vfxListRef.current = [];
     sparksRef.current = [];
+    bondArcsRef.current = [];
     settleBattleOnce(cur);
     setSnapshot(snapshotBattle(cur));
   };
@@ -2163,9 +2380,13 @@ export function BattleArenaOverlay({
   };
 
   const handleJump = (tab: 'spirits' | 'realm') => {
+    const wasDefeat = snapshot?.status === 'defeat' && !ultCutin;
     playTap();
     setTab(tab);
     onClose();
+    if (wasDefeat) {
+      useGameStore.getState().triggerFlashDeal('defeat');
+    }
   };
 
   // 派生展示数据
@@ -2564,6 +2785,11 @@ export function BattleArenaOverlay({
               {snapshot.allyResonanceLabel}
             </SealBadge>
           ) : null}
+          {snapshot && snapshot.activeAllyBonds.length > 0 ? (
+            <SealBadge tone="gold" className="px-1 py-[0.5px] text-[8.5px] whitespace-nowrap">
+              羁绊×{snapshot.activeAllyBonds.length}
+            </SealBadge>
+          ) : null}
         </div>
 
         {/* 双方总血量对比条 */}
@@ -2913,6 +3139,31 @@ export function BattleArenaOverlay({
           className="pointer-events-none absolute inset-0 z-20 h-full w-full"
         />
 
+        {/* 宿命羁绊开场光环非阻塞横幅 */}
+        {bondBanner && !ultCutin ? (
+          <div
+            key={`bond-${bondBanner.id}`}
+            className="pointer-events-none absolute inset-x-3 top-[13%] z-30 flex justify-center"
+          >
+            <div
+              className="folio-leaf-enter flex max-w-full items-center gap-1.5 rounded-full border border-[#F5D276]/90 px-3.5 py-1.5 text-[11px] font-bold tracking-[0.04em] text-[#FFF7DA]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(84,22,15,0.92) 0%, rgba(145,38,24,0.95) 50%, rgba(84,22,15,0.92) 100%)',
+                boxShadow: '0 6px 18px rgba(23, 22, 20, 0.34)',
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#FDE68A]"
+              />
+              <span className="font-display truncate">
+                宿命羁绊激活 · {bondBanner.names.join(' · ')}
+              </span>
+            </div>
+          </div>
+        ) : null}
+
         {/* R / SR 或关闭特写时的轻量大招横幅 */}
         {ultBanner && !ultCutin ? (
           <div
@@ -3229,9 +3480,41 @@ export function BattleArenaOverlay({
               <footer className="flex shrink-0 items-center gap-2 border-t border-[#171614]/14 bg-[#EDE6D8] px-3.5 py-2.5">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e: MouseEvent<HTMLButtonElement>) => {
                     playTap();
+                    const flyItems: FlyRewardItem[] = [];
+                    if (rewardSummary.copper > 0) {
+                      flyItems.push({ kind: 'copper', count: 8 });
+                    }
+                    if (rewardSummary.jade > 0) {
+                      flyItems.push({ kind: 'jade', count: 10 });
+                    }
+                    if (rewardSummary.summonTicket > 0) {
+                      flyItems.push({ kind: 'ticket', count: 6 });
+                    }
+                    if (rewardSummary.artifacts.length > 0) {
+                      flyItems.push({
+                        kind: 'artifact',
+                        count: Math.min(8, Math.max(3, rewardSummary.artifacts.length * 3)),
+                      });
+                    }
+                    if (flyItems.length > 0) {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      emitRewardFly({
+                        originX: rect.left + rect.width / 2,
+                        originY: rect.top + rect.height / 2,
+                        items: flyItems,
+                      });
+                    }
+                    const isBossFirstClear =
+                      receipt?.kind === 'campaign' &&
+                      receipt.data.isFirstClear &&
+                      campaignStage !== undefined &&
+                      campaignStage % 5 === 0;
                     onClose();
+                    if (isBossFirstClear) {
+                      useGameStore.getState().triggerFlashDeal('boss_clear');
+                    }
                   }}
                   className="btn-chop-paper flex-1 py-2 text-[12px]"
                 >
@@ -3327,6 +3610,7 @@ export function BattleArenaOverlay({
                   onClick={() => {
                     playTap();
                     onClose();
+                    useGameStore.getState().triggerFlashDeal('defeat');
                   }}
                   className="btn-chop-paper flex-1 py-2 text-[12px]"
                 >

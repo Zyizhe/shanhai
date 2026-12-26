@@ -333,11 +333,20 @@ export interface SaveData {
     unlockedIds: string[];
     claimedRewardIds: string[];
   };
+  social?: {
+    lastWorshipDate?: string;
+    flashDealCooldownUntil?: number;
+    claimedFlashDealIds?: string[];
+    lastBestRank?: number;
+  };
   settings: {
     muted: boolean;
     bgmMuted?: boolean;
     bgmVolume?: number;
     sfxVolume?: number;
+    marqueeEnabled?: boolean;
+    voiceEnabled?: boolean;
+    voiceVolume?: number;
     ultCutinMode?: 'all' | 'once' | 'off';
     autoUlt: boolean;
     battleSpeed: 1 | 2 | 4;

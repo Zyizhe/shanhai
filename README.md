@@ -1,4 +1,4 @@
-# 山海异灵录 v2.0
+# 山海异灵录 v2.5
 
 纯前端零后端的 iPhone 竖屏放置抽卡养成 PWA 手游，题材源自《山海经》神兽收集，采用「明刊朱墨套印志」国风视觉体系，融合实时 5v5 自动战斗、画符召唤、器魂淬炼与免费模拟氪金体验。
 
@@ -9,6 +9,20 @@
 - **灵坛画符召唤**：常驻池与限定 UP 池（支持心愿单），手指画符启阵、光柱与翻牌演出、十连必出 SR+、50 抽保底 SSR/SP、保底倒计时与召唤记录追踪。
 - **秘境 & 上古器魂**：5 阶器魂秘境挑战与定向祈愿、VIP 4 一键扫荡、背囊筛选与批量分解、`+0 → +15` 强化赌副词条及 2/4 件套配装。
 - **仙缘珍宝阁（免费模拟氪金）**：首充礼、月卡、基金、战令与多档位仙玉（首充双倍）体验，搭配「空气银行黑卡 · 余额 ∞」假支付结算、VIP 0–15 成长线、现实省钱账单，以及设置页隐藏的 GM 天道神豪开关（默认关闭）。
+
+## v2.5 多巴胺升级
+
+- **Top 1 · 收菜吸星大法与顶栏滚数字**：领灵箱、通关卡、领成就时触发贝塞尔弧线吸星粒子飞入顶栏对应资源槽（单项封顶 16 颗、单次总粒子封顶 32 颗防卡顿），配合顶栏数字滚动递增与资源图标脉冲缩放。
+- **Top 3 · 拟真社交剧场与破防限时奇遇礼**：
+  - **全服红金跑马灯**：抽中 SSR/SP、珍宝阁模拟消费 `≥ ¥30`、领膜拜回礼或抢购奇遇礼时自动推送全服捷报（支持设置页一键静音/清空）；
+  - **八荒风云榜**：内置综合战力 / 推图进度 / 不周山 / 神豪榜四榜动态插槽，汇集 18 位各阶对手与 16 条活人感吐槽弹幕，支持每日一次全服膜拜回礼（GM 模式免限）；
+  - **破防限时奇遇礼**：战败或首领破关后概率触发 3 款限时特惠奇遇礼（含冷却防打扰），实付 ¥0 即可秒提并累加模拟氪金与 VIP 等级。
+- **Top 5 · 6 组原典宿命羁绊与战斗连携弧光**：新增「昼夜焚天」「赤青双绝」「昆仑不屈」「东山丰穰」「沧溟雷怒」「白泽天机」（支持毕方/相柳任一成阵）6 组《山海经》宿命羁绊，开局注入属性光环并播报 `bond_activate`，释放大招且搭档存活时触发连携弧光与追击/护盾/回能效果（伤害与治疗均准确计入战报统计）。
+- **Top 6 · 太古三神 2.5D 典藏展馆与大招判词/配音管线**：
+  - 烛龙之外，新增 **祝融** 与 **句芒** WebGL 深度视差 2.5D 典藏活卡（`public/assets/live25d/{zhurong,jumang}/{color,depth,emissive}.webp`）与太古三神展馆；
+  - 覆盖全部 **3 SP + 8 SSR** 的原典大招判词与展馆诗句（保留原版国风五声 BGM 旋律不变，仅增加配音播报时平滑压低音量 `duckBgm`）；
+  - **已内置 11 尊 SSR/SP 专属古风大招配音**：覆盖全部 3 SP + 8 SSR 神兽（`public/audio/voice/*.m4a` + `manifest.json`），经 Microsoft Neural 中文声线合成与立体声古风神殿混响母带精修，采用 Web Audio `AudioBuffer` 缓存播放引擎（确保 iOS Safari 自动战斗 100% 发声），并在播报期间调用 `duckBgm` 平滑压低原版国风五声 BGM 音量（原版旋律零改动），支持设置页与灵兽详卡一键试听；
+  - **重新生成 / 自定义替换配音**：执行 `npm run generate-voices` 可重跑 11 尊内置配音母带；如需自定义真人配音，放入 `raw-assets/voice/<spiritId>.{wav,aiff,m4a,mp3}` 后执行 `npm run sync-voice` 即可自动转码覆盖并更新 `public/audio/voice/manifest.json`。
 
 ## v2.0 重磅升级
 
@@ -45,6 +59,9 @@ npm run build      # 生产构建并生成 PWA manifest 与 Workbox 离线缓存
 ```bash
 npm run sync-assets       # 同步图标、场景与 20 位神兽立绘
 npm run build-zhulong-25d # 从 raw-assets/zhulong-25d/ 生成烛龙 2.5D 五层 WebP 与 layers.json
+npm run build-sp-25d      # 生成祝融 / 句芒 2.5D 深度视差三贴图（color / depth / emissive）
+npm run generate-voices   # 生成 11 尊 SSR/SP 神兽古风大招母带配音（.m4a）与 manifest.json
+npm run sync-voice        # 将 raw-assets/voice/ 配音转码为 AAC .m4a 并更新 manifest.json
 ```
 
 支持的原图扩展名：`.png` / `.jpg` / `.jpeg` / `.webp`（依赖本机 macOS `sips` 与 `cwebp`；烛龙 2.5D 抠像脚本依赖 Python 3 与 `Pillow`）。
@@ -56,6 +73,8 @@ npm run build-zhulong-25d # 从 raw-assets/zhulong-25d/ 生成烛龙 2.5D 五层
 | 召唤祭坛 | `summon-altar.*` | `public/assets/scenes/summon-altar.webp` (宽 640, q85) |
 | 20 位神兽立绘 | `<spiritId>.*` | `public/assets/spirits/<spiritId>.webp` (宽 512, q84) |
 | 烛龙 2.5D 五层活卡 | `zhulong-25d/*` | `public/assets/live25d/zhulong/{bg,wheel,dragon,character-open,character-closed}.webp`、`layers.json` |
+| 祝融 / 句芒 2.5D 活卡 | `zhurong.*` / `jumang.*` | `public/assets/live25d/{zhurong,jumang}/{color,depth,emissive}.webp` |
+| 神兽大招真人配音 | `voice/<spiritId>.{wav,aiff,m4a,mp3}` | `public/audio/voice/<spiritId>.m4a`、`public/audio/voice/manifest.json` |
 
 20 位神兽 `spiritId` 对照：
 
@@ -71,7 +90,7 @@ npm run build-zhulong-25d # 从 raw-assets/zhulong-25d/ 生成烛龙 2.5D 五层
 ```bash
 git init
 git add .
-git commit -m "feat: release shanhai-yilinglu v2.0.0"
+git commit -m "feat: release shanhai-yilinglu v2.5.0"
 git branch -M main
 git remote add origin https://github.com/<你的用户名>/<仓库名>.git
 git push -u origin main

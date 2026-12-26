@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FACTIONS } from '@/data/factions';
+import { getSpiritUltQuote } from '@/data/ultQuotes';
 import type { Faction } from '@/types/game';
+import { playSpiritVoice } from '@/utils/voice';
 import '@/styles/battle-v2.css';
 
 export interface UltCutinPayload {
@@ -41,6 +43,11 @@ export function BattleUltCutin({ cutin, onDismiss }: BattleUltCutinProps) {
   const [zhulongOpen, setZhulongOpen] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
   const [zhulongAssetFailed, setZhulongAssetFailed] = useState(false);
+
+  // 挂载即尝试播放神兽大招语音（未录制的神兽自动优雅静默）
+  useEffect(() => {
+    playSpiritVoice(cutin.spiritId);
+  }, [cutin.id, cutin.spiritId]);
 
   // SP 烛龙：前半瞬闭目永夜 → 中段骤然睁目极光裂屏
   useEffect(() => {
@@ -116,6 +123,7 @@ export function BattleUltCutin({ cutin, onDismiss }: BattleUltCutinProps) {
       : 'b2-cutin-band-ssr';
 
   const factionDef = FACTIONS[cutin.faction];
+  const ultQuote = useMemo(() => getSpiritUltQuote(cutin.spiritId), [cutin.spiritId]);
   const skillParts = cutin.skillName.split('·').map((s) => s.trim()).filter(Boolean);
   const displaySkillPrimary = skillParts[0] ?? cutin.skillName;
   const displaySkillSub = skillParts.length > 1 ? skillParts.slice(1).join('·') : null;
@@ -415,7 +423,7 @@ export function BattleUltCutin({ cutin, onDismiss }: BattleUltCutinProps) {
             </div>
             {displaySkillSub ? (
               <div
-                className="b2-cutin-skill-slam font-display mt-0.5 text-[17px] font-bold leading-tight tracking-[0.12em] whitespace-nowrap"
+                className="b2-cutin-skill-slam font-display mt-0.5 text-[16px] font-bold leading-tight tracking-[0.1em] whitespace-nowrap"
                 style={{
                   color: palette.coreEdge,
                   textShadow: palette.titleShadow,
@@ -426,6 +434,19 @@ export function BattleUltCutin({ cutin, onDismiss }: BattleUltCutinProps) {
             ) : null}
           </div>
         </div>
+
+        {ultQuote ? (
+          <div
+            className="b2-cutin-skill-slam font-display mt-1.5 max-w-[208px] rounded-[6px] border px-2 py-[3px] text-right text-[11px] font-semibold leading-[1.3] tracking-[0.04em] text-[#FFF4D6]"
+            style={{
+              backgroundColor: 'rgba(18, 12, 16, 0.84)',
+              borderColor: `${palette.innerEdge}B8`,
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.44)',
+            }}
+          >
+            「{ultQuote}」
+          </div>
+        ) : null}
       </div>
 
       {/* 底部轻触跳过提示（抬高至底栏头像上方，彻底避开充能数字） */}

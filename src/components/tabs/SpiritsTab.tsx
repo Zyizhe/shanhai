@@ -153,7 +153,7 @@ export function SpiritsTab() {
                 />
 
                 {/* 2.5D 典藏活卡徽标（放置于 SP 角标下方，不遮挡神兽脸部与底部文字） */}
-                {spirit.id === 'zhulong' ? (
+                {spirit.id === 'zhulong' || spirit.id === 'zhurong' || spirit.id === 'jumang' ? (
                   <span
                     aria-label="已升级 2.5D 典藏活卡"
                     className="pointer-events-none absolute top-[21px] left-[5px] z-30 inline-flex items-center rounded-[4px] border border-[#D4A853]/85 bg-[#171614]/92 px-1 py-[1px] text-[8px] font-bold leading-none tracking-[0.04em] text-[#F6DF9A] shadow-[0_1px_4px_rgba(23,22,20,0.34)]"

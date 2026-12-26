@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { GM_RATE_PRESETS } from '@/data/gacha';
+import { getSpiritUltQuote } from '@/data/ultQuotes';
 import { exportSaveCode } from '@/storage/saveCode';
 import { useGameStore } from '@/store/useGameStore';
 import type { SaveData } from '@/types/game';
@@ -11,6 +12,7 @@ import {
   playTap,
   unlockAudio,
 } from '@/utils/sfx';
+import { playSpiritVoice, unlockVoiceAudio } from '@/utils/voice';
 import { SealBadge } from './SealBadge';
 import {
   IconCheck,
@@ -58,6 +60,13 @@ const SFX_DEMOS: { id: string; label: string; sub: string; play: () => void }[] 
   },
 ];
 
+const VOICE_DEMOS: { id: string; label: string; sub: string }[] = [
+  { id: 'zhulong', label: '烛龙', sub: '瞑晦永夜' },
+  { id: 'zhurong', label: '祝融', sub: '南明离火' },
+  { id: 'jumang', label: '句芒', sub: '乘龙踏春' },
+  { id: 'jiuweihu', label: '九尾狐', sub: '九尾惑世' },
+];
+
 const CUTIN_MODES: { id: NonNullable<SaveData['settings']['ultCutinMode']>; label: string }[] = [
   { id: 'all', label: '全部展示' },
   { id: 'once', label: '每战首次' },
@@ -75,6 +84,9 @@ export function SettingsModal() {
   const toggleBgmMuted = useGameStore((s) => s.toggleBgmMuted);
   const setBgmVolume = useGameStore((s) => s.setBgmVolume);
   const setSfxVolume = useGameStore((s) => s.setSfxVolume);
+  const toggleVoiceEnabled = useGameStore((s) => s.toggleVoiceEnabled);
+  const setVoiceVolume = useGameStore((s) => s.setVoiceVolume);
+  const toggleMarqueeEnabled = useGameStore((s) => s.toggleMarqueeEnabled);
   const setUltCutinMode = useGameStore((s) => s.setUltCutinMode);
   const toggleGmMode = useGameStore((s) => s.toggleGmMode);
   const setGmRatePreset = useGameStore((s) => s.setGmRatePreset);
@@ -90,8 +102,10 @@ export function SettingsModal() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [previewScene, setPreviewScene] = useState<BgmScene | null>(null);
   const [activeSfxDemo, setActiveSfxDemo] = useState<string | null>(null);
+  const [activeVoiceDemo, setActiveVoiceDemo] = useState<string | null>(null);
   const lastBgmVolRef = useRef(0.45);
   const lastSfxVolRef = useRef(0.85);
+  const lastVoiceVolRef = useRef(0.9);
 
   if (!settingsOpen) return null;
 
@@ -99,6 +113,9 @@ export function SettingsModal() {
   const bgmMuted = save.settings.bgmMuted ?? false;
   const bgmVolume = save.settings.bgmVolume ?? 0.45;
   const sfxVolume = save.settings.sfxVolume ?? 0.85;
+  const voiceEnabled = save.settings.voiceEnabled ?? true;
+  const voiceVolume = save.settings.voiceVolume ?? 0.9;
+  const marqueeEnabled = save.settings.marqueeEnabled ?? true;
   const ultCutinMode = save.settings.ultCutinMode ?? 'all';
   const defaultTabScene: BgmScene = activeTab === 'summon' ? 'summon' : 'main';
   const currentBgmChip: BgmScene = previewScene ?? defaultTabScene;
@@ -194,6 +211,35 @@ export function SettingsModal() {
     setSfxVolume(nextVal);
   };
 
+  const handleToggleVoice = () => {
+    if (masterMuted) {
+      toggleMuted();
+      if (!voiceEnabled) toggleVoiceEnabled();
+      if (voiceVolume <= 0.001) {
+        setVoiceVolume(lastVoiceVolRef.current > 0.05 ? lastVoiceVolRef.current : 0.9);
+      }
+      syncBgmFromSettings();
+      return;
+    }
+    if (!voiceEnabled || voiceVolume <= 0.001) {
+      if (!voiceEnabled) toggleVoiceEnabled();
+      if (voiceVolume <= 0.001) {
+        setVoiceVolume(lastVoiceVolRef.current > 0.05 ? lastVoiceVolRef.current : 0.9);
+      }
+    } else {
+      lastVoiceVolRef.current = voiceVolume;
+      toggleVoiceEnabled();
+    }
+  };
+
+  const handleVoiceVolumeChange = (nextVal: number) => {
+    if (nextVal > 0.05) lastVoiceVolRef.current = nextVal;
+    setVoiceVolume(nextVal);
+    if (nextVal > 0 && !voiceEnabled) {
+      toggleVoiceEnabled();
+    }
+  };
+
   const handleAuditionSfx = (demoId: string) => {
     if (masterMuted || sfxVolume <= 0.001) {
       showToast(masterMuted ? '当前已总静音，请先解除静音' : '音效音量为 0，请先调高音效');
@@ -205,6 +251,29 @@ export function SettingsModal() {
     setActiveSfxDemo(demo.id);
     demo.play();
     showToast(`正在试听：${demo.label}（${demo.sub}）`);
+  };
+
+  const handleAuditionVoice = (spiritId: string) => {
+    if (masterMuted || !voiceEnabled || voiceVolume <= 0.001) {
+      showToast(
+        masterMuted
+          ? '当前已总静音，请先解除静音'
+          : !voiceEnabled
+            ? '大招语音已关闭，请先开启'
+            : '语音音量为 0，请先调高语音',
+      );
+      return;
+    }
+    const demo = VOICE_DEMOS.find((d) => d.id === spiritId);
+    if (!demo) return;
+    unlockAudio();
+    unlockVoiceAudio();
+    setActiveVoiceDemo(demo.id);
+    playSpiritVoice(demo.id);
+    const quote = getSpiritUltQuote(demo.id);
+    showToast(
+      quote ? `正在试听${demo.label}：「${quote}」` : `正在试听${demo.label}大招配音`,
+    );
   };
 
   const handleCopyCode = async () => {
@@ -251,6 +320,8 @@ export function SettingsModal() {
   const isBgmEffectivelyMuted = masterMuted || bgmMuted || bgmVolume <= 0.001;
   const bgmBadgeText = masterMuted ? '总静音中' : bgmMuted || bgmVolume <= 0.001 ? '已静音' : '奏鸣中';
   const sfxBadgeText = masterMuted ? '总静音中' : sfxVolume <= 0.001 ? '已静音' : '开启';
+  const isVoiceEffectivelyOff = masterMuted || !voiceEnabled || voiceVolume <= 0.001;
+  const voiceBadgeText = masterMuted ? '总静音中' : !voiceEnabled || voiceVolume <= 0.001 ? '已关闭' : '开启';
 
   return (
     <div
@@ -276,7 +347,7 @@ export function SettingsModal() {
               <h2 className="font-display text-[16px] font-bold tracking-[0.06em] text-[#171614]">
                 设置与双保险存档
               </h2>
-              <SealBadge tone="cinnabar">v2.0</SealBadge>
+              <SealBadge tone="cinnabar">v2.5</SealBadge>
             </div>
             <button
               type="button"
@@ -446,6 +517,67 @@ export function SettingsModal() {
                 </div>
               </div>
 
+              {/* 大招古风语音 */}
+              <div className="space-y-2 rounded-[9px] border border-[#171614]/12 bg-[#F5F1E8] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#171614]">大招古风语音</span>
+                  <button
+                    type="button"
+                    onClick={handleToggleVoice}
+                    className="transition-transform duration-[110ms] active:scale-95"
+                    aria-label="切换大招古风语音开关"
+                  >
+                    <SealBadge tone={isVoiceEffectivelyOff ? 'ink' : 'gold'}>
+                      {voiceBadgeText}
+                    </SealBadge>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(voiceVolume * 100)}
+                    onChange={(e) => handleVoiceVolumeChange(Number(e.target.value) / 100)}
+                    aria-label="大招古风语音音量"
+                    className="h-1.5 flex-1 cursor-pointer rounded-full accent-[#C62F24]"
+                  />
+                  <span className="tabular-nums w-9 text-right text-[11px] font-semibold text-[#4B453C]">
+                    {Math.round(voiceVolume * 100)}%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                  {VOICE_DEMOS.map((demo) => {
+                    const active = activeVoiceDemo === demo.id;
+                    return (
+                      <button
+                        key={demo.id}
+                        type="button"
+                        onClick={() => handleAuditionVoice(demo.id)}
+                        className={`flex flex-col items-center justify-center rounded-[8px] border px-1 py-1.5 leading-tight transition-transform duration-[110ms] active:scale-95 ${
+                          active
+                            ? 'border-[#8A5C0C]/75 bg-[#F1E6CC] text-[#7D5710]'
+                            : 'border-[#171614]/18 bg-[#FAF7F0] text-[#4B453C]'
+                        }`}
+                      >
+                        <span className="whitespace-nowrap text-[11px] font-bold">
+                          {demo.label}
+                        </span>
+                        <span className="whitespace-nowrap text-[9px] opacity-75">
+                          {demo.sub}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <p className="text-[10px] leading-relaxed text-[#6A6256]">
+                  已内置 11 尊 SSR/SP 专属古风大招配音（发声时自动压低 BGM）；如需自定义替换，放入 raw-assets/voice/ 并运行 npm run sync-voice
+                </p>
+              </div>
+
               {/* 战斗大招 45° 特写模式 */}
               <div className="space-y-1.5 rounded-[9px] border border-[#171614]/12 bg-[#F5F1E8] p-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -476,6 +608,24 @@ export function SettingsModal() {
                     );
                   })}
                 </div>
+              </div>
+
+              {/* 全服捷报走马灯 */}
+              <div className="flex items-center justify-between gap-2 rounded-[9px] border border-[#171614]/12 bg-[#F5F1E8] px-2.5 py-2">
+                <span className="font-semibold text-[#171614]">全服捷报走马灯</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleMarqueeEnabled();
+                    playTap();
+                  }}
+                  aria-label="切换全服捷报走马灯"
+                  className="transition-transform duration-[110ms] active:scale-95"
+                >
+                  <SealBadge tone={marqueeEnabled ? 'jade' : 'ink'}>
+                    {marqueeEnabled ? '开启' : '已关闭'}
+                  </SealBadge>
+                </button>
               </div>
             </div>
 
@@ -625,7 +775,7 @@ export function SettingsModal() {
               onClick={handleVersionTap}
               className="tabular-nums block w-full py-1 text-center text-[10px] tracking-[0.04em] text-[#6A6256]"
             >
-              山海异灵录 · 典藏卷 v2.0.0
+              山海异灵录 · 典藏卷 v2.5.0
             </button>
           </div>
         </div>

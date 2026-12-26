@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
+import { RewardFlyOverlay } from '@/components/common/RewardFlyOverlay';
 import { SettingsModal } from '@/components/common/SettingsModal';
+import { WorldMarqueeBar } from '@/components/common/WorldMarqueeBar';
 import { BottomTabBar } from '@/components/layout/BottomTabBar';
 import { MobileViewportShell } from '@/components/layout/MobileViewportShell';
 import { TopResourceBar } from '@/components/layout/TopResourceBar';
+import { FlashDealModal } from '@/components/mall/FlashDealModal';
 import { CampaignTab } from '@/components/tabs/CampaignTab';
 import { MallTab } from '@/components/tabs/MallTab';
 import { RealmTab } from '@/components/tabs/RealmTab';
@@ -10,7 +13,9 @@ import { SpiritsTab } from '@/components/tabs/SpiritsTab';
 import { SummonTab } from '@/components/tabs/SummonTab';
 import { useGameStore } from '@/store/useGameStore';
 import { setBgmScene, syncBgmFromSettings, unlockBgm } from '@/utils/bgm';
+import { emitRewardFly } from '@/utils/rewardFlyer';
 import { unlockAudio } from '@/utils/sfx';
+import { preloadVoiceManifest, unlockVoiceAudio } from '@/utils/voice';
 
 export function App() {
   const hydrated = useGameStore((s) => s.hydrated);
@@ -30,6 +35,7 @@ export function App() {
     const handleUnlock = () => {
       unlockAudio();
       unlockBgm();
+      unlockVoiceAudio();
       window.removeEventListener('pointerdown', handleUnlock);
       window.removeEventListener('touchstart', handleUnlock);
     };
@@ -50,6 +56,21 @@ export function App() {
     if (!hydrated) return;
     syncBgmFromSettings();
   }, [hydrated, muted, bgmMuted, bgmVolume]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void preloadVoiceManifest();
+  }, [hydrated]);
+
+  const handleFlashDealClaimed = useCallback(() => {
+    emitRewardFly({
+      items: [
+        { kind: 'jade', count: 12 },
+        { kind: 'ticket', count: 6 },
+        { kind: 'copper', count: 8 },
+      ],
+    });
+  }, []);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -102,6 +123,7 @@ export function App() {
       ) : (
         <>
           <TopResourceBar />
+          <WorldMarqueeBar />
           <main className="relative flex-1 overflow-hidden bg-[#F5F1E8]">
             <div key={activeTab} className="folio-leaf-enter h-full w-full">
               {renderTab()}
@@ -109,6 +131,8 @@ export function App() {
           </main>
           <BottomTabBar />
           <SettingsModal />
+          <FlashDealModal onClaimed={handleFlashDealClaimed} />
+          <RewardFlyOverlay />
 
           {/* 轻量墨签 Toast 提示 */}
           {toast ? (

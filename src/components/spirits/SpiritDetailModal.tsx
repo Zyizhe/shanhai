@@ -7,10 +7,15 @@ import {
   IconReset,
   IconShield,
   IconSpark,
+  IconVolume,
 } from '@/components/common/WoodcutIcons';
 import { HoloSpiritCard3D } from '@/components/spirits/HoloSpiritCard3D';
+import { SpDepthLiveCard25D } from '@/components/spirits/SpDepthLiveCard25D';
 import { ZhulongLiveCard25D } from '@/components/spirits/ZhulongLiveCard25D';
-import { ZhulongShowcaseModal } from '@/components/spirits/ZhulongShowcaseModal';
+import {
+  ZhulongShowcaseModal,
+  type ShowcaseSpId,
+} from '@/components/spirits/ZhulongShowcaseModal';
 import {
   ARTIFACT_SET_MAP,
   ARTIFACT_SLOT_META,
@@ -18,6 +23,7 @@ import {
 } from '@/data/artifacts';
 import { FACTIONS, RARITY_META, ROLE_META, STAR_META } from '@/data/factions';
 import { SPIRIT_MAP } from '@/data/spirits';
+import { getSpiritUltQuote } from '@/data/ultQuotes';
 import { formatArtifactStatValue } from '@/engine/artifactForge';
 import {
   aggregateArtifactBonuses,
@@ -30,7 +36,8 @@ import {
 import { getCodexRewardJade } from '@/engine/gacha';
 import { useGameStore } from '@/store/useGameStore';
 import type { ArtifactSetId, ArtifactSlot, Rarity, SpiritDef, StarTier } from '@/types/game';
-import { playReset, playTap, playUpgrade } from '@/utils/sfx';
+import { playReset, playTap, playUpgrade, unlockAudio } from '@/utils/sfx';
+import { playSpiritVoice, unlockVoiceAudio } from '@/utils/voice';
 
 const MAX_LEVEL = 240;
 const STAR_ORDER: StarTier[] = [0, 1, 2, 3, 4, 5];
@@ -194,6 +201,7 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
   const isCodexClaimed = save.codex.claimedRewardIds.includes(spirit.id);
   const canClaimCodex = isCodexUnlocked && !isCodexClaimed;
   const codexJade = getCodexRewardJade(spirit.rarity);
+  const ultQuote = getSpiritUltQuote(spirit.id);
 
   // 等级区间进度条
   const tierFloor = inst ? inst.breakTier * 20 + 1 : 1;
@@ -331,35 +339,80 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              playTap();
-              onClose();
-            }}
-            aria-label="关闭详卡"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[#FAF7F0]/35 bg-transparent text-[#FAF7F0] transition-colors hover:border-[#C62F24] hover:bg-[#C62F24]"
-          >
-            <IconClose className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {ultQuote ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (save.settings.muted) {
+                    showToast('当前已总静音，可于设置中恢复语音');
+                    return;
+                  }
+                  if (
+                    save.settings.voiceEnabled === false ||
+                    (save.settings.voiceVolume ?? 0.9) <= 0.001
+                  ) {
+                    showToast('大招语音已关闭，可于设置中开启');
+                    return;
+                  }
+                  unlockAudio();
+                  unlockVoiceAudio();
+                  playSpiritVoice(spirit.id);
+                  showToast(`「${ultQuote}」`);
+                }}
+                aria-label="试听大招配音"
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[8px] border border-[#D4A853]/70 bg-[#3A2E1B]/90 px-2 text-[10.5px] font-bold tracking-[0.04em] text-[#F6DF9A] whitespace-nowrap transition-colors hover:border-[#F6DF9A] hover:bg-[#4E3C21] active:scale-[0.96]"
+              >
+                <IconVolume className="h-3.5 w-3.5 shrink-0" />
+                <span>台词</span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => {
+                playTap();
+                onClose();
+              }}
+              aria-label="关闭详卡"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[#FAF7F0]/35 bg-transparent text-[#FAF7F0] transition-colors hover:border-[#C62F24] hover:bg-[#C62F24]"
+            >
+              <IconClose className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="scroll-pane relative z-10 flex-1 space-y-2.5 bg-[#FAF7F0] p-3 text-[12px]">
           {/* 中上：左侧 3D 倾角珠光闪卡 + 右侧紧凑水平刻线四维账表 */}
           <div className="flex items-start gap-3">
             <div className="shrink-0">
-              {spirit.id === 'zhulong' ? (
+              {spirit.id === 'zhulong' || spirit.id === 'zhurong' || spirit.id === 'jumang' ? (
                 <div className="flex w-[144px] flex-col items-center">
-                  <ZhulongLiveCard25D
-                    mode="compact"
-                    owned={isOwned}
-                    level={inst?.level}
-                    starTier={starTier}
-                    onClick={() => {
-                      playTap();
-                      setShowcaseOpen(true);
-                    }}
-                  />
+                  {spirit.id === 'zhulong' ? (
+                    <ZhulongLiveCard25D
+                      mode="compact"
+                      owned={isOwned}
+                      level={inst?.level}
+                      starTier={starTier}
+                      onClick={() => {
+                        playTap();
+                        setShowcaseOpen(true);
+                      }}
+                    />
+                  ) : (
+                    <SpDepthLiveCard25D
+                      spiritId={spirit.id}
+                      mode="compact"
+                      owned={isOwned}
+                      level={inst?.level}
+                      starTier={starTier}
+                      onClick={() => {
+                        playTap();
+                        setShowcaseOpen(true);
+                      }}
+                    />
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1178,9 +1231,10 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
 
       </div>
 
-      {spirit.id === 'zhulong' ? (
+      {spirit.id === 'zhulong' || spirit.id === 'zhurong' || spirit.id === 'jumang' ? (
         <ZhulongShowcaseModal
           open={showcaseOpen}
+          initialSpiritId={spirit.id as ShowcaseSpId}
           onClose={() => setShowcaseOpen(false)}
         />
       ) : null}
