@@ -16,44 +16,97 @@ export const CHAPTERS: ChapterDef[] = [
 
 const STAGE_SUFFIXES = ['外围', '迷津', '古碑', '断崖', '关隘', '幽潭', '残台', '云脊', '祭坛', '天渊'];
 
-const spiritsByFaction: Record<Faction, string[]> = {
-  chiyao: SPIRITS.filter((s) => s.faction === 'chiyao').map((s) => s.id),
-  cangqing: SPIRITS.filter((s) => s.faction === 'cangqing').map((s) => s.id),
-  xuanming: SPIRITS.filter((s) => s.faction === 'xuanming').map((s) => s.id),
-  shuangjin: SPIRITS.filter((s) => s.faction === 'shuangjin').map((s) => s.id),
-};
+const RARITY_RANK = {
+  SP: 4,
+  SSR: 3,
+  SR: 2,
+  R: 1,
+} as const;
 
-const allSpiritIds = SPIRITS.map((s) => s.id);
-const NON_SP_SPIRITS = SPIRITS.filter((s) => s.rarity !== 'SP').map((s) => s.id);
-const EARLY_SPIRITS = SPIRITS.filter((s) => s.rarity === 'R' || s.rarity === 'SR').map((s) => s.id);
+const EARLY_SPIRITS = SPIRITS.filter((s) => (s.rarity === 'R' || s.rarity === 'SR') && s.id !== 'dangkang');
+const NON_SP_SPIRITS = SPIRITS.filter((s) => s.rarity !== 'SP');
 
-function pickEnemyPool(faction: Faction, globalStage: number, isBoss: boolean): string[] {
-  if (globalStage <= 4 && !isBoss) {
-    const factionEarly = SPIRITS.filter(
-      (s) => s.faction === faction && (s.rarity === 'R' || s.rarity === 'SR') && s.id !== 'dangkang',
-    ).map((s) => s.id);
-    const pool = [...factionEarly];
-    const earlyNoHeal = EARLY_SPIRITS.filter((id) => id !== 'dangkang');
-    let idx = globalStage;
-    while (pool.length < 5 && pool.length < earlyNoHeal.length) {
-      const candidate = earlyNoHeal[idx % earlyNoHeal.length];
-      if (!pool.includes(candidate)) pool.push(candidate);
-      idx += 1;
+function hashInt(seed: number): number {
+  let x = seed | 0;
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  x = x ^ (x >>> 16);
+  return x >>> 0;
+}
+
+function deterministicShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = hashInt(seed + Math.imul(i + 1, 0x9e3779b1)) % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function pickUniqueEnemyLineup(params: {
+  faction: Faction | null;
+  seed: number;
+  earlyNoHeal: boolean;
+  allowSp: boolean;
+  prioritizeCoreLeader: boolean;
+}): string[] {
+  const compliant = params.earlyNoHeal
+    ? EARLY_SPIRITS
+    : params.allowSp
+      ? SPIRITS
+      : NON_SP_SPIRITS;
+
+  const primaryPool = params.faction
+    ? compliant.filter((s) => s.faction === params.faction)
+    : compliant;
+  const fallbackPool = params.faction
+    ? compliant.filter((s) => s.faction !== params.faction)
+    : [];
+
+  const picked: typeof SPIRITS = [];
+  const usedIds = new Set<string>();
+  let spCount = 0;
+
+  const tryAdd = (spirit: (typeof SPIRITS)[number]): void => {
+    if (picked.length >= 5 || usedIds.has(spirit.id)) return;
+    if (spirit.rarity === 'SP' && spCount >= 1) return;
+    usedIds.add(spirit.id);
+    if (spirit.rarity === 'SP') spCount += 1;
+    picked.push(spirit);
+  };
+
+  for (const spirit of deterministicShuffle(primaryPool, params.seed)) {
+    tryAdd(spirit);
+    if (picked.length >= 5) break;
+  }
+  if (picked.length < 5) {
+    for (const spirit of deterministicShuffle(fallbackPool, params.seed ^ 0x85ebca6b)) {
+      tryAdd(spirit);
+      if (picked.length >= 5) break;
     }
-    return pool;
   }
 
-  if (globalStage <= 20 && !isBoss) {
-    const pool = SPIRITS.filter((s) => s.faction === faction && s.rarity !== 'SP').map((s) => s.id);
-    const fallback = NON_SP_SPIRITS[(globalStage * 7) % NON_SP_SPIRITS.length];
-    if (!pool.includes(fallback)) pool.push(fallback);
-    return pool;
+  // SP 优先置于 0 号核心/Boss/精英位；若无 SP 且为 Boss/精英关，则优先高稀有度坐镇 0 号位
+  const spIdx = picked.findIndex((s) => s.rarity === 'SP');
+  if (spIdx > 0) {
+    const [sp] = picked.splice(spIdx, 1);
+    picked.unshift(sp);
+  } else if (spIdx === -1 && params.prioritizeCoreLeader && picked.length > 1) {
+    let bestIdx = 0;
+    for (let i = 1; i < picked.length; i++) {
+      if (RARITY_RANK[picked[i].rarity] > RARITY_RANK[picked[bestIdx].rarity]) {
+        bestIdx = i;
+      }
+    }
+    if (bestIdx > 0) {
+      const [leader] = picked.splice(bestIdx, 1);
+      picked.unshift(leader);
+    }
   }
 
-  const pool = [...spiritsByFaction[faction]];
-  const fallback = allSpiritIds[(globalStage * 7) % allSpiritIds.length];
-  if (!pool.includes(fallback)) pool.push(fallback);
-  return pool;
+  return picked.map((s) => s.id);
 }
 
 export const STAGES: StageDef[] = (() => {
@@ -67,10 +120,15 @@ export const STAGES: StageDef[] = (() => {
       const baseLevel = Math.min(240, Math.round(1 + (globalStage - 1) * 2.15));
       const breakTier = Math.floor(baseLevel / 20);
       const starTier = Math.min(5, Math.floor((globalStage - 1) / 18)) as StarTier;
-      const pool = pickEnemyPool(chapter.factionBias, globalStage, isBoss);
+      const lineup = pickUniqueEnemyLineup({
+        faction: chapter.factionBias,
+        seed: globalStage * 7919 + ch * 131 + st * 31,
+        earlyNoHeal: globalStage <= 4 && !isBoss,
+        allowSp: !(globalStage <= 20 && !isBoss),
+        prioritizeCoreLeader: isBoss || isElite,
+      });
 
-      const enemies: EnemyTemplate[] = Array.from({ length: 5 }, (_, slot) => {
-        const spiritId = pool[(globalStage + slot * 3) % pool.length];
+      const enemies: EnemyTemplate[] = lineup.map((spiritId, slot) => {
         const bossSlot = isBoss && slot === 0;
         const eliteSlot = isElite && slot === 0;
         const normalScale =
@@ -135,16 +193,17 @@ export function getTowerFloorConfig(floor: number): {
   const level = Math.min(300, Math.round(5 + safeFloor * 2.5));
   const breakTier = Math.floor(level / 20);
   const starTier = Math.min(5, Math.floor(safeFloor / 15)) as StarTier;
-  const pool =
-    safeFloor <= 4
-      ? EARLY_SPIRITS.filter((id) => id !== 'dangkang')
-      : safeFloor <= 9
-        ? NON_SP_SPIRITS
-        : allSpiritIds;
+  const lineup = pickUniqueEnemyLineup({
+    faction: null,
+    seed: safeFloor * 6151 + 104729,
+    earlyNoHeal: safeFloor <= 4,
+    allowSp: safeFloor > 9,
+    prioritizeCoreLeader: isBoss,
+  });
   const normalScale = Number((0.68 + Math.min(0.42, (safeFloor - 1) * 0.025)).toFixed(3));
   const bossScale = Number((1.05 + Math.min(0.45, safeFloor * 0.02)).toFixed(3));
-  const enemies: EnemyTemplate[] = Array.from({ length: 5 }, (_, slot) => ({
-    spiritId: pool[(safeFloor * 5 + slot * 3) % pool.length],
+  const enemies: EnemyTemplate[] = lineup.map((spiritId, slot) => ({
+    spiritId,
     level: isBoss && slot === 0 ? level + 5 : level,
     breakTier,
     starTier,

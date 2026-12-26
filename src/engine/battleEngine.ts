@@ -93,6 +93,8 @@ export interface BattleUnit {
   debuffImmuneCooldown: number;
   lungeTimer: number;
   hitFlashTimer: number;
+  knockbackTimer: number;
+  deathTimer: number;
   kunForm: boolean;
 }
 
@@ -104,6 +106,7 @@ export type BattleEvent =
       y: number;
       text: string;
       tone: 'dmg' | 'crit' | 'counter' | 'heal' | 'shield' | 'dodge' | 'status';
+      targetUid?: string;
     }
   | {
       id: number;
@@ -114,6 +117,11 @@ export type BattleEvent =
       toX: number;
       toY: number;
       color: string;
+      attackerUid?: string;
+      spiritId?: string;
+      faction?: Faction;
+      isCrit?: boolean;
+      isUlt?: boolean;
     }
   | {
       id: number;
@@ -148,6 +156,8 @@ export interface BattleState {
   allyResonance: ResonanceTier | null;
   enemyResonance: ResonanceTier | null;
   totalDamageByUid: Record<string, number>;
+  totalHealingByUid: Record<string, number>;
+  totalTakenByUid: Record<string, number>;
   dotTickAccum: number;
   rngSeed: number;
 }
@@ -281,6 +291,8 @@ function makeBaseUnit(params: {
     debuffImmuneCooldown: 0,
     lungeTimer: 0,
     hitFlashTimer: 0,
+    knockbackTimer: 0,
+    deathTimer: 0,
     kunForm: params.spiritId === 'kunpeng',
   };
 }
@@ -385,6 +397,8 @@ export function createBattleState(params: {
     allyResonance: params.allyResonance ?? null,
     enemyResonance: params.enemyResonance ?? null,
     totalDamageByUid: {},
+    totalHealingByUid: {},
+    totalTakenByUid: {},
     dotTickAccum: 0,
     rngSeed: (params.seed ?? Date.now()) >>> 0 || 12345,
   };
@@ -397,6 +411,7 @@ export function createBattleState(params: {
         oppTop.armorBreakTimer = Math.max(oppTop.armorBreakTimer, 8);
         pushEvent(state, {
           type: 'floating_text',
+          targetUid: oppTop.uid,
           x: oppTop.homeX,
           y: oppTop.homeY - 9,
           text: '破绽',
@@ -466,8 +481,11 @@ function healUnit(
   target.hp = Math.min(target.maxHp, target.hp + actual);
   const gained = target.hp - before;
   if (gained > 0) {
+    state.totalHealingByUid[healer.uid] =
+      (state.totalHealingByUid[healer.uid] ?? 0) + gained;
     pushEvent(state, {
       type: 'floating_text',
+      targetUid: target.uid,
       x: target.homeX,
       y: target.homeY - 7,
       text: `+${gained}`,
@@ -488,11 +506,22 @@ function grantShield(
   target.shield = Math.min(Math.floor(target.maxHp * 0.8), target.shield + added);
   pushEvent(state, {
     type: 'floating_text',
+    targetUid: target.uid,
     x: target.homeX,
     y: target.homeY - 8,
     text: `盾+${added}`,
     tone: 'shield',
   });
+}
+
+function recordTakenDamage(
+  state: BattleState,
+  targetUid: string,
+  amount: number,
+): void {
+  if (amount <= 0) return;
+  state.totalTakenByUid[targetUid] =
+    (state.totalTakenByUid[targetUid] ?? 0) + amount;
 }
 
 function applyDamageToTarget(
@@ -507,8 +536,8 @@ function applyDamageToTarget(
     bonusDmgPct?: number;
     trueDamageFlat?: number;
   },
-): number {
-  if (!target.alive) return 0;
+): { dmg: number; isCrit: boolean } {
+  if (!target.alive) return { dmg: 0, isCrit: false };
 
   // 闪避判定（火卵/冻结/眩晕不可闪避）
   const dodgeChance =
@@ -519,12 +548,13 @@ function applyDamageToTarget(
     target.energy = Math.min(100, target.energy + 10);
     pushEvent(state, {
       type: 'floating_text',
+      targetUid: target.uid,
       x: target.homeX,
       y: target.homeY - 6,
       text: '闪避',
       tone: 'dodge',
     });
-    return 0;
+    return { dmg: 0, isCrit: false };
   }
 
   let dmg = options.trueDamageFlat ?? 0;
@@ -597,24 +627,33 @@ function applyDamageToTarget(
     (state.totalDamageByUid[attacker.uid] ?? 0) + dmg;
 
   target.hitFlashTimer = 0.18;
+  target.knockbackTimer = Math.max(
+    target.knockbackTimer,
+    isCrit || options.isUlt ? 0.24 : 0.12,
+  );
   // 护盾先承伤
   let hpDmg = dmg;
+  let absorbed = 0;
   if (target.shield > 0) {
-    const absorbed = Math.min(target.shield, hpDmg);
+    absorbed = Math.min(target.shield, hpDmg);
     target.shield -= absorbed;
     hpDmg -= absorbed;
   }
 
+  let hpLost = 0;
   // 刑天不屈锁血 / 句芒首次免死
   if (target.hp - hpDmg <= 0) {
     if (target.undyingTimer > 0) {
+      hpLost = Math.max(0, target.hp - 1);
       target.hp = 1;
     } else if (target.spiritId === 'xingtian' && !target.undyingUsed) {
       target.undyingUsed = true;
       target.undyingTimer = 4.5;
+      hpLost = Math.max(0, target.hp - 1);
       target.hp = 1;
       pushEvent(state, {
         type: 'floating_text',
+        targetUid: target.uid,
         x: target.homeX,
         y: target.homeY - 11,
         text: '不屈!',
@@ -626,6 +665,7 @@ function applyDamageToTarget(
       );
       if (jumangProtector && target.eggTimer <= 0) {
         jumangProtector.reviveUsed = true;
+        hpLost = target.hp;
         target.hp = Math.floor(target.maxHp * 0.32);
         pushEvent(state, {
           type: 'revive',
@@ -638,17 +678,21 @@ function applyDamageToTarget(
       } else if (target.spiritId === 'fenghuang' && !target.reviveUsed) {
         target.reviveUsed = true;
         target.eggTimer = 3.5;
+        hpLost = target.hp;
         target.hp = Math.floor(target.maxHp * 0.4);
         pushEvent(state, {
           type: 'floating_text',
+          targetUid: target.uid,
           x: target.homeX,
           y: target.homeY - 10,
           text: '化卵涅槃',
           tone: 'status',
         });
       } else {
+        hpLost = target.hp;
         target.hp = 0;
         target.alive = false;
+        target.deathTimer = 0.55;
         attacker.energy = Math.min(100, attacker.energy + 20);
         if (attacker.activeSets.includes('hundun')) {
           healUnit(state, attacker, attacker, attacker.maxHp * 0.2);
@@ -669,8 +713,11 @@ function applyDamageToTarget(
       }
     }
   } else {
+    hpLost = hpDmg;
     target.hp -= hpDmg;
   }
+
+  recordTakenDamage(state, target.uid, absorbed + hpLost);
 
   // 吸血
   const effectiveLifesteal =
@@ -699,19 +746,22 @@ function applyDamageToTarget(
     (target.activeSets.includes('pangu') ? 0.12 : 0);
   if (reflectRatio > 0 && attacker.alive && !options.trueDamageFlat && dmg > 0) {
     const reflected = Math.max(1, Math.floor(dmg * reflectRatio));
+    const beforeHp = attacker.hp;
     attacker.hp = Math.max(1, attacker.hp - reflected);
+    recordTakenDamage(state, attacker.uid, beforeHp - attacker.hp);
   }
 
   const prefix = isCounter ? '克 ' : isCrit ? '暴 ' : '';
   pushEvent(state, {
     type: 'floating_text',
+    targetUid: target.uid,
     x: target.homeX + (nextRand(state) - 0.5) * 6,
     y: target.homeY - 6,
     text: `${prefix}-${dmg}`,
     tone: isCounter ? 'counter' : isCrit ? 'crit' : 'dmg',
   });
 
-  return dmg;
+  return { dmg, isCrit };
 }
 
 function choosePrimaryTarget(
@@ -742,6 +792,34 @@ function choosePrimaryTarget(
   return opps[0];
 }
 
+function pushVfxEvent(
+  state: BattleState,
+  actor: BattleUnit,
+  params: {
+    kind: VfxKind;
+    toX: number;
+    toY: number;
+    color: string;
+    isCrit: boolean;
+    isUlt: boolean;
+  },
+): void {
+  pushEvent(state, {
+    type: 'vfx',
+    kind: params.kind,
+    fromX: actor.homeX,
+    fromY: actor.homeY,
+    toX: params.toX,
+    toY: params.toY,
+    color: params.color,
+    attackerUid: actor.uid,
+    spiritId: actor.spiritId,
+    faction: actor.faction,
+    isCrit: params.isCrit,
+    isUlt: params.isUlt,
+  });
+}
+
 function executeBasicAttack(state: BattleState, actor: BattleUnit): void {
   const def = SPIRIT_MAP[actor.spiritId];
   const basic = def.skills[0];
@@ -752,22 +830,21 @@ function executeBasicAttack(state: BattleState, actor: BattleUnit): void {
   );
   if (!target) return;
 
-  actor.lungeTimer = 0.2;
+  actor.lungeTimer = 0.28;
   actor.energy = Math.min(100, actor.energy + (basic.energyGain ?? 25));
 
-  pushEvent(state, {
-    type: 'vfx',
+  const hit = applyDamageToTarget(state, actor, target, {
+    skillMult: basic.multiplier ?? 1.0,
+    forceCrit: actor.spiritId === 'zouwu' && target.hp / target.maxHp < 0.4,
+  });
+
+  pushVfxEvent(state, actor, {
     kind: pickVfxForFaction(actor.faction),
-    fromX: actor.homeX,
-    fromY: actor.homeY,
     toX: target.homeX,
     toY: target.homeY,
     color: FACTIONS[actor.faction].color,
-  });
-
-  applyDamageToTarget(state, actor, target, {
-    skillMult: basic.multiplier ?? 1.0,
-    forceCrit: actor.spiritId === 'zouwu' && target.hp / target.maxHp < 0.4,
+    isCrit: hit.isCrit,
+    isUlt: false,
   });
 
   // 普攻特色附效
@@ -809,7 +886,7 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
   }
 
   actor.energy = 0;
-  actor.lungeTimer = 0.34;
+  actor.lungeTimer = 0.28;
   pushEvent(state, {
     type: 'ult_banner',
     unitUid: actor.uid,
@@ -821,15 +898,20 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
     rarity: actor.rarity,
   });
 
+  const enemyCenterX = actor.side === 'ally' ? 75 : 25;
+  const allyCenterX = actor.side === 'ally' ? 25 : 75;
+  let anyCrit = false;
+
   switch (actor.spiritId) {
     case 'jiuweihu':
       for (const opp of opps) {
         const stacks = opp.charmStacks;
         opp.charmStacks = 0;
-        applyDamageToTarget(state, actor, opp, {
+        const hit = applyDamageToTarget(state, actor, opp, {
           skillMult: ult.multiplier ?? 1.75,
           isUlt: true,
         });
+        anyCrit = anyCrit || hit.isCrit;
         if (stacks > 0 && opp.alive) {
           applyDamageToTarget(state, actor, opp, {
             skillMult: 1,
@@ -838,7 +920,7 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
           });
         }
       }
-      pushEvent(state, { type: 'vfx', kind: 'fire', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#1C634D' });
+      pushVfxEvent(state, actor, { kind: 'fire', toX: enemyCenterX, toY: 50, color: '#1C634D', isCrit: anyCrit, isUlt: true });
       break;
     case 'jumang': {
       for (const ally of allies) {
@@ -848,11 +930,12 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
       const fallen = state.units.find((u) => u.side === actor.side && !u.alive);
       if (fallen) {
         fallen.alive = true;
+        fallen.deathTimer = 0;
         fallen.hp = Math.floor(fallen.maxHp * 0.55);
         fallen.energy = 40;
         pushEvent(state, { type: 'revive', unitUid: fallen.uid, side: fallen.side, x: fallen.homeX, y: fallen.homeY, text: '春神复生' });
       }
-      pushEvent(state, { type: 'vfx', kind: 'heal', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 25 : 75, toY: 50, color: '#3CB885' });
+      pushVfxEvent(state, actor, { kind: 'heal', toX: allyCenterX, toY: 50, color: '#3CB885', isCrit: false, isUlt: true });
       break;
     }
     case 'dangkang':
@@ -860,7 +943,7 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
         healUnit(state, actor, ally, actor.atk * 1.8);
         ally.atkBuffTimer = Math.max(ally.atkBuffTimer, 6);
       }
-      pushEvent(state, { type: 'vfx', kind: 'heal', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 25 : 75, toY: 50, color: '#3CB885' });
+      pushVfxEvent(state, actor, { kind: 'heal', toX: allyCenterX, toY: 50, color: '#3CB885', isCrit: false, isUlt: true });
       break;
     case 'chongming':
       for (const ally of allies) {
@@ -869,30 +952,34 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
         ally.poisonStacks = 0;
         ally.critUpTimer = Math.max(ally.critUpTimer, 8);
       }
-      pushEvent(state, { type: 'vfx', kind: 'shield', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 25 : 75, toY: 50, color: '#D4A853' });
+      pushVfxEvent(state, actor, { kind: 'shield', toX: allyCenterX, toY: 50, color: '#D4A853', isCrit: false, isUlt: true });
       break;
     case 'lushu':
       for (const opp of opps.slice(0, 3)) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 1.35, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 1.35, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
       }
       for (const ally of allies) {
         ally.speedUpTimer = Math.max(ally.speedUpTimer, 6);
         ally.energy = Math.min(100, ally.energy + 18);
       }
+      pushVfxEvent(state, actor, { kind: 'slash', toX: enemyCenterX, toY: 50, color: FACTIONS[actor.faction].color, isCrit: anyCrit, isUlt: true });
       break;
     case 'zhurong':
       for (const opp of opps) {
         const bonus = Math.min(0.75, opp.burnStacks * 0.15);
-        applyDamageToTarget(state, actor, opp, { skillMult: 2.25, isUlt: true, bonusDmgPct: bonus });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 2.25, isUlt: true, bonusDmgPct: bonus });
+        anyCrit = anyCrit || hit.isCrit;
         opp.burnStacks = Math.min(5, opp.burnStacks + 2);
         opp.burnTimer = 6;
         opp.burnOwnerAtk = actor.atk;
       }
-      pushEvent(state, { type: 'vfx', kind: 'fire', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#C62F24' });
+      pushVfxEvent(state, actor, { kind: 'fire', toX: enemyCenterX, toY: 50, color: '#C62F24', isCrit: anyCrit, isUlt: true });
       break;
     case 'bifang':
       for (const opp of opps) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 1.65, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 1.65, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
         if (opp.burnStacks > 0) {
           applyDamageToTarget(state, actor, opp, {
             skillMult: 1,
@@ -904,20 +991,23 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
         opp.burnTimer = 5;
         opp.burnOwnerAtk = actor.atk;
       }
-      pushEvent(state, { type: 'vfx', kind: 'fire', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#E2583E' });
+      pushVfxEvent(state, actor, { kind: 'fire', toX: enemyCenterX, toY: 50, color: '#E2583E', isCrit: anyCrit, isUlt: true });
       break;
     case 'fenghuang':
       for (const opp of opps) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 2.0, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 2.0, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
         opp.knockupTimer = Math.max(opp.knockupTimer, 0.8);
       }
       grantShield(state, actor, actor, actor.maxHp * 0.25);
-      pushEvent(state, { type: 'vfx', kind: 'fire', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#C62F24' });
+      pushVfxEvent(state, actor, { kind: 'fire', toX: enemyCenterX, toY: 50, color: '#C62F24', isCrit: anyCrit, isUlt: true });
       break;
     case 'xingxing': {
       const target = choosePrimaryTarget(state, actor, 'backline');
       if (target) {
-        applyDamageToTarget(state, actor, target, { skillMult: 2.75, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, target, { skillMult: 2.75, isUlt: true });
+        anyCrit = hit.isCrit;
+        pushVfxEvent(state, actor, { kind: 'slash', toX: target.homeX, toY: target.homeY, color: FACTIONS[actor.faction].color, isCrit: anyCrit, isUlt: true });
       }
       actor.dodgeTimer = Math.max(actor.dodgeTimer, 4);
       break;
@@ -925,7 +1015,9 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
     case 'jingwei': {
       const target = choosePrimaryTarget(state, actor, 'lowest');
       if (target) {
-        applyDamageToTarget(state, actor, target, { skillMult: 3.1, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, target, { skillMult: 3.1, isUlt: true });
+        anyCrit = hit.isCrit;
+        pushVfxEvent(state, actor, { kind: 'fire', toX: target.homeX, toY: target.homeY, color: FACTIONS[actor.faction].color, isCrit: anyCrit, isUlt: true });
       }
       actor.atkSpeedStacks = Math.min(20, actor.atkSpeedStacks + 2);
       break;
@@ -939,14 +1031,16 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
       for (const ally of allies) {
         if (ally.uid !== actor.uid) grantShield(state, actor, ally, actor.maxHp * 0.14);
       }
-      pushEvent(state, { type: 'vfx', kind: 'shield', fromX: actor.homeX, fromY: actor.homeY, toX: actor.homeX, toY: actor.homeY, color: '#7D5710' });
+      pushVfxEvent(state, actor, { kind: 'shield', toX: actor.homeX, toY: actor.homeY, color: '#7D5710', isCrit: false, isUlt: true });
       break;
     case 'xingtian':
       for (const opp of opps) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 2.25, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 2.25, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
       }
       healUnit(state, actor, actor, actor.atk * 1.1);
       actor.atkBuffTimer = Math.max(actor.atkBuffTimer, 4);
+      pushVfxEvent(state, actor, { kind: 'slash', toX: enemyCenterX, toY: 50, color: FACTIONS[actor.faction].color, isCrit: anyCrit, isUlt: true });
       break;
     case 'baize':
       for (const opp of opps) {
@@ -955,15 +1049,18 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
       for (const ally of allies) {
         ally.energy = Math.min(100, ally.energy + 22);
       }
+      pushVfxEvent(state, actor, { kind: 'aurora', toX: enemyCenterX, toY: 50, color: FACTIONS[actor.faction].color, isCrit: false, isUlt: true });
       break;
     case 'zouwu': {
       const target = choosePrimaryTarget(state, actor, 'lowest');
       if (target) {
         const isExec = target.hp / target.maxHp < 0.4;
-        applyDamageToTarget(state, actor, target, {
+        const hit = applyDamageToTarget(state, actor, target, {
           skillMult: isExec ? 3.0 : 2.55,
           isUlt: true,
         });
+        anyCrit = hit.isCrit;
+        pushVfxEvent(state, actor, { kind: 'slash', toX: target.homeX, toY: target.homeY, color: FACTIONS[actor.faction].color, isCrit: anyCrit, isUlt: true });
         if (!target.alive) {
           actor.energy = Math.min(100, actor.energy + 70);
         }
@@ -972,58 +1069,66 @@ function executeUltimate(state: BattleState, actor: BattleUnit): void {
     }
     case 'fuzhu':
       for (const opp of opps) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 1.45, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 1.45, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
         opp.slowTimer = Math.max(opp.slowTimer, 5);
       }
-      pushEvent(state, { type: 'vfx', kind: 'freeze', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#1B4163' });
+      pushVfxEvent(state, actor, { kind: 'freeze', toX: enemyCenterX, toY: 50, color: '#1B4163', isCrit: anyCrit, isUlt: true });
       break;
     case 'zhulong':
       for (const opp of opps) {
         opp.freezeTimer = Math.max(opp.freezeTimer, 2.2);
-        applyDamageToTarget(state, actor, opp, {
+        const hit = applyDamageToTarget(state, actor, opp, {
           skillMult: 2.3,
           isUlt: true,
           forceCrit: true,
         });
+        anyCrit = anyCrit || hit.isCrit;
       }
-      pushEvent(state, { type: 'vfx', kind: 'aurora', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#1B4163' });
+      pushVfxEvent(state, actor, { kind: 'aurora', toX: enemyCenterX, toY: 50, color: '#1B4163', isCrit: anyCrit, isUlt: true });
       break;
     case 'kunpeng':
       actor.kunForm = false;
       for (const opp of opps) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 1.85, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 1.85, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
         opp.knockupTimer = Math.max(opp.knockupTimer, 1.4);
       }
       grantShield(state, actor, actor, actor.maxHp * 0.28);
-      pushEvent(state, { type: 'vfx', kind: 'water', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#4C82D8' });
+      pushVfxEvent(state, actor, { kind: 'water', toX: enemyCenterX, toY: 50, color: '#4C82D8', isCrit: anyCrit, isUlt: true });
       break;
     case 'xiangliu':
       for (const opp of opps) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 1.7, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 1.7, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
         opp.poisonStacks = Math.min(6, opp.poisonStacks + 3);
         opp.poisonTimer = 7;
         opp.antiHealTimer = Math.max(opp.antiHealTimer, 4);
       }
-      pushEvent(state, { type: 'vfx', kind: 'poison', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#1C634D' });
+      pushVfxEvent(state, actor, { kind: 'poison', toX: enemyCenterX, toY: 50, color: '#1C634D', isCrit: anyCrit, isUlt: true });
       break;
     case 'yinglong':
       for (const opp of opps) {
-        applyDamageToTarget(state, actor, opp, { skillMult: 1.9, isUlt: true });
+        const hit = applyDamageToTarget(state, actor, opp, { skillMult: 1.9, isUlt: true });
+        anyCrit = anyCrit || hit.isCrit;
         if (nextRand(state) < 0.45) {
           opp.stunTimer = Math.max(opp.stunTimer, 1.2);
         }
       }
-      pushEvent(state, { type: 'vfx', kind: 'thunder', fromX: actor.homeX, fromY: actor.homeY, toX: actor.side === 'ally' ? 75 : 25, toY: 50, color: '#1B4163' });
+      pushVfxEvent(state, actor, { kind: 'thunder', toX: enemyCenterX, toY: 50, color: '#1B4163', isCrit: anyCrit, isUlt: true });
       break;
     case 'xuangui':
       grantShield(state, actor, actor, actor.maxHp * 0.35);
       actor.reflectTimer = 5;
       actor.reflectRatio = 0.4;
-      pushEvent(state, { type: 'vfx', kind: 'shield', fromX: actor.homeX, fromY: actor.homeY, toX: actor.homeX, toY: actor.homeY, color: '#1B4163' });
+      pushVfxEvent(state, actor, { kind: 'shield', toX: actor.homeX, toY: actor.homeY, color: '#1B4163', isCrit: false, isUlt: true });
       break;
     default: {
       const target = choosePrimaryTarget(state, actor, 'front');
-      if (target) applyDamageToTarget(state, actor, target, { skillMult: 1.8, isUlt: true });
+      if (target) {
+        const hit = applyDamageToTarget(state, actor, target, { skillMult: 1.8, isUlt: true });
+        pushVfxEvent(state, actor, { kind: pickVfxForFaction(actor.faction), toX: target.homeX, toY: target.homeY, color: FACTIONS[actor.faction].color, isCrit: hit.isCrit, isUlt: true });
+      }
       break;
     }
   }
@@ -1082,7 +1187,12 @@ function stepSingleTick(
   if (shouldTickDots) state.dotTickAccum -= 1;
 
   for (const unit of state.units) {
-    if (!unit.alive) continue;
+    if (!unit.alive) {
+      unit.deathTimer = Math.max(0, unit.deathTimer - dt);
+      unit.hitFlashTimer = Math.max(0, unit.hitFlashTimer - dt);
+      unit.knockbackTimer = Math.max(0, unit.knockbackTimer - dt);
+      continue;
+    }
 
     // 衰减计时器
     unit.freezeTimer = Math.max(0, unit.freezeTimer - dt);
@@ -1100,6 +1210,8 @@ function stepSingleTick(
     unit.antiHealTimer = Math.max(0, unit.antiHealTimer - dt);
     unit.lungeTimer = Math.max(0, unit.lungeTimer - dt);
     unit.hitFlashTimer = Math.max(0, unit.hitFlashTimer - dt);
+    unit.knockbackTimer = Math.max(0, unit.knockbackTimer - dt);
+    unit.deathTimer = Math.max(0, unit.deathTimer - dt);
 
     // 凤凰火卵倒计时
     if (unit.eggTimer > 0) {
@@ -1124,9 +1236,12 @@ function stepSingleTick(
       unit.burnTimer = Math.max(0, unit.burnTimer - dt);
       if (shouldTickDots && unit.burnStacks > 0) {
         const burnDmg = Math.max(1, Math.floor(unit.burnOwnerAtk * 0.22 * unit.burnStacks));
+        const beforeHp = unit.hp;
         unit.hp = Math.max(1, unit.hp - burnDmg);
+        recordTakenDamage(state, unit.uid, beforeHp - unit.hp);
         pushEvent(state, {
           type: 'floating_text',
+          targetUid: unit.uid,
           x: unit.homeX,
           y: unit.homeY - 4,
           text: `灼-${burnDmg}`,
@@ -1141,9 +1256,12 @@ function stepSingleTick(
         const rawPoison = Math.floor(unit.maxHp * 0.015 * unit.poisonStacks);
         const cap = unit.isBoss ? Math.floor(unit.maxHp * 0.04) : rawPoison;
         const poisonDmg = Math.max(1, Math.min(cap, rawPoison));
+        const beforeHp = unit.hp;
         unit.hp = Math.max(1, unit.hp - poisonDmg);
+        recordTakenDamage(state, unit.uid, beforeHp - unit.hp);
         pushEvent(state, {
           type: 'floating_text',
+          targetUid: unit.uid,
           x: unit.homeX,
           y: unit.homeY - 4,
           text: `毒-${poisonDmg}`,
@@ -1165,6 +1283,7 @@ function stepSingleTick(
           unit.energy = Math.min(100, unit.energy + 15);
           pushEvent(state, {
             type: 'floating_text',
+            targetUid: picked.uid,
             x: picked.homeX,
             y: picked.homeY - 9,
             text: '寒夜冻结',

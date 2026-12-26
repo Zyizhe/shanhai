@@ -9,6 +9,8 @@ import {
   IconSpark,
 } from '@/components/common/WoodcutIcons';
 import { HoloSpiritCard3D } from '@/components/spirits/HoloSpiritCard3D';
+import { ZhulongLiveCard25D } from '@/components/spirits/ZhulongLiveCard25D';
+import { ZhulongShowcaseModal } from '@/components/spirits/ZhulongShowcaseModal';
 import {
   ARTIFACT_SET_MAP,
   ARTIFACT_SLOT_META,
@@ -82,13 +84,16 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
   const [subTab, setSubTab] = useState<DetailTab>(isOwned ? 'cultivate' : 'codex');
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [activeArtSlot, setActiveArtSlot] = useState<ArtifactSlot | null>(null);
+  const [showcaseOpen, setShowcaseOpen] = useState(false);
   const [statFlash, setStatFlash] = useState(false);
   const flashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (activeArtSlot) {
+        if (showcaseOpen) {
+          setShowcaseOpen(false);
+        } else if (activeArtSlot) {
           setActiveArtSlot(null);
         } else if (confirmingReset) {
           setConfirmingReset(false);
@@ -99,7 +104,7 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeArtSlot, confirmingReset, onClose]);
+  }, [showcaseOpen, activeArtSlot, confirmingReset, onClose]);
 
   useEffect(() => {
     return () => {
@@ -283,11 +288,12 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
   };
 
   return (
-    <div
-      className="absolute inset-0 z-50 flex items-center justify-center p-3"
-      style={{ backgroundColor: 'rgba(23,22,20,0.62)' }}
-      onClick={onClose}
-    >
+    <>
+      <div
+        className="absolute inset-0 z-50 flex items-center justify-center p-3"
+        style={{ backgroundColor: 'rgba(23,22,20,0.62)' }}
+        onClick={onClose}
+      >
       <div
         role="dialog"
         aria-modal="true"
@@ -342,12 +348,38 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
           {/* 中上：左侧 3D 倾角珠光闪卡 + 右侧紧凑水平刻线四维账表 */}
           <div className="flex items-start gap-3">
             <div className="shrink-0">
-              <HoloSpiritCard3D
-                spirit={spirit}
-                owned={isOwned}
-                level={inst?.level}
-                starTier={starTier}
-              />
+              {spirit.id === 'zhulong' ? (
+                <div className="flex w-[144px] flex-col items-center">
+                  <ZhulongLiveCard25D
+                    mode="compact"
+                    owned={isOwned}
+                    level={inst?.level}
+                    starTier={starTier}
+                    onClick={() => {
+                      playTap();
+                      setShowcaseOpen(true);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playTap();
+                      setShowcaseOpen(true);
+                    }}
+                    className="btn-chop-cinnabar mt-1.5 inline-flex w-full items-center justify-center gap-1 py-1 text-[10px] tracking-[0.04em]"
+                  >
+                    <IconSpark className="h-3 w-3" />
+                    <span>2.5D 典藏全屏鉴赏</span>
+                  </button>
+                </div>
+              ) : (
+                <HoloSpiritCard3D
+                  spirit={spirit}
+                  owned={isOwned}
+                  level={inst?.level}
+                  starTier={starTier}
+                />
+              )}
             </div>
 
             <div className="flex min-w-0 flex-1 flex-col justify-between pt-0.5">
@@ -1143,6 +1175,15 @@ export function SpiritDetailModal({ spirit, onClose }: SpiritDetailModalProps) {
           )}
         </div>
       </div>
-    </div>
+
+      </div>
+
+      {spirit.id === 'zhulong' ? (
+        <ZhulongShowcaseModal
+          open={showcaseOpen}
+          onClose={() => setShowcaseOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

@@ -1,0 +1,797 @@
+/* =====================================================================
+ * 《山海异灵录》2.0 抽卡全链路动效与第一套品质色阶视觉规范
+ * R:   苍蓝水墨 #284B6E / #4D82B8
+ * SR:  翠青碧玉 #1C634D / #3FB896
+ * SSR: 紫霞雷光 #6E2EA8 / #A855F7 / #E9D5FF
+ * SP:  朱金圣辉 #D89C24 / #FFF4B8 / #C62F24
+ * 规范：温润圆角，无毛玻璃模糊与硬直角偏移阴影
+ * ===================================================================== */
+
+/* ---- 震屏 ---- */
+@keyframes gachaShakeSsr {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  16% { transform: translate3d(-4px, 2px, 0); }
+  34% { transform: translate3d(4px, -3px, 0); }
+  52% { transform: translate3d(-3px, 1.5px, 0); }
+  72% { transform: translate3d(2.5px, -1px, 0); }
+  88% { transform: translate3d(-1px, 0.5px, 0); }
+}
+
+@keyframes gachaShakeSp {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  10% { transform: translate3d(-7px, 4px, 0); }
+  22% { transform: translate3d(7px, -5px, 0); }
+  34% { transform: translate3d(-6px, 3px, 0); }
+  48% { transform: translate3d(6px, -4px, 0); }
+  62% { transform: translate3d(-4px, 2px, 0); }
+  76% { transform: translate3d(3px, -2px, 0); }
+  90% { transform: translate3d(-1.5px, 1px, 0); }
+}
+
+.gacha-shake-ssr {
+  animation: gachaShakeSsr 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gacha-shake-sp {
+  animation: gachaShakeSp 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---- 画符聚灵 & 启阵升腾 ---- */
+@keyframes gachaPaperRise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    box-shadow: 0 14px 36px rgba(96, 62, 18, 0.2);
+  }
+  100% {
+    transform: translate3d(0, -10px, 0) scale(1.03);
+    box-shadow: 0 22px 54px rgba(198, 47, 36, 0.34), 0 0 28px rgba(255, 244, 184, 0.55);
+  }
+}
+
+.gacha-paper-gather {
+  animation: gachaPaperRise 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gachaConvergeRing {
+  0% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  45% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(0.45);
+    opacity: 0;
+  }
+}
+
+.gacha-converge-ring {
+  animation: gachaConvergeRing 240ms ease-in forwards;
+}
+
+@keyframes gachaRippleExpand {
+  0% {
+    transform: scale(0.24);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.gacha-ripple-ring {
+  animation: gachaRippleExpand 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes gachaBeamShoot {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.28) scaleY(0.12);
+  }
+  24% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1.04) scaleY(1);
+  }
+  72% {
+    opacity: 0.88;
+    transform: translateX(-50%) scaleX(1.16) scaleY(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(1.42) scaleY(1.1);
+  }
+}
+
+.gacha-beam-shoot {
+  transform-origin: bottom center;
+  animation: gachaBeamShoot var(--beam-dur, 820ms) cubic-bezier(0.2, 0.8, 0.25, 1) forwards;
+}
+
+/* ---- SP 0.22s 暗场屏息 + 满屏金光乍现 + 真贴图碎屏 ---- */
+@keyframes gachaDarkHold {
+  0% { opacity: 0; }
+  32% { opacity: 0.94; }
+  100% { opacity: 0.98; }
+}
+
+.gacha-dark-hold {
+  animation: gachaDarkHold 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes gachaDarkHoldCrack {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  45% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+.gacha-dark-hold-crack {
+  animation: gachaDarkHoldCrack 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: var(--shatter-ox, 56%) var(--shatter-oy, 44%);
+  will-change: transform, opacity;
+}
+
+@keyframes gachaShatterScrim {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  62% { opacity: 0.86; }
+  100% { opacity: 0; }
+}
+
+.gacha-shatter-scrim {
+  animation: gachaShatterScrim var(--shatter-dur, 1150ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: opacity;
+}
+
+/* 电影级裂屏三拍节奏：0–180ms 撞击炸开 → 180–780ms 脉动滞留 → 780–1150ms 破屏绽放 */
+@keyframes gachaShatterPlate {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) rotate(-1.2deg);
+  }
+  7% {
+    opacity: 1;
+    transform: scale(0.98) rotate(0.4deg);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1.04) rotate(0deg);
+  }
+  34% {
+    opacity: 0.92;
+    transform: scale(1.052) rotate(0.2deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.062) rotate(-0.15deg);
+  }
+  68% {
+    opacity: 0.96;
+    transform: scale(1.074) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3) rotate(1.1deg);
+  }
+}
+
+.gacha-shatter-plate {
+  transform-origin: var(--shatter-ox, 50%) var(--shatter-oy, 48%);
+  animation: gachaShatterPlate var(--shatter-dur, 1150ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* 裂隙高能二次呼吸叠层，增强熔金/紫电发光脉动层次 */
+@keyframes gachaShatterPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  14% {
+    opacity: 0.95;
+    transform: scale(1.05);
+  }
+  38% {
+    opacity: 0.32;
+    transform: scale(1.065);
+  }
+  54% {
+    opacity: 0.88;
+    transform: scale(1.08);
+  }
+  72% {
+    opacity: 0.45;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.36);
+  }
+}
+
+.gacha-shatter-pulse {
+  transform-origin: var(--shatter-ox, 50%) var(--shatter-oy, 48%);
+  animation: gachaShatterPulse var(--shatter-dur, 1150ms) ease-out forwards;
+  will-change: transform, opacity;
+}
+
+/* 撞击爆裂中心白金/紫白高能闪光 */
+@keyframes gachaShatterCoreFlash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.22);
+  }
+  10% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  26% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(1.42);
+  }
+  65% {
+    opacity: 0.24;
+    transform: translate(-50%, -50%) scale(1.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.1);
+  }
+}
+
+.gacha-shatter-core {
+  animation: gachaShatterCoreFlash 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* 飞溅的半透明多边形碎玻璃片 */
+@keyframes gachaGlassShardFly {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.25) rotate(0deg);
+  }
+  10% {
+    opacity: 0.96;
+    transform: translate3d(calc(var(--sx, 120px) * 0.16), calc(var(--sy, -80px) * 0.16), 0) scale(0.95) rotate(calc(var(--sr, 180deg) * 0.16));
+  }
+  58% {
+    opacity: 0.88;
+    transform: translate3d(calc(var(--sx, 120px) * 0.76), calc(var(--sy, -80px) * 0.76), 0) scale(1.08) rotate(calc(var(--sr, 180deg) * 0.68));
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 120px), calc(var(--sy, -80px) + 56px), 0) scale(0.84) rotate(var(--sr, 180deg));
+  }
+}
+
+.gacha-glass-shard {
+  animation: gachaGlassShardFly var(--shard-dur, 980ms) cubic-bezier(0.12, 0.82, 0.24, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* 全屏降临特写前 0.55s–0.65s 碎屏冲破 */
+@keyframes gachaShowcaseShatter {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  56% {
+    opacity: 0.92;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.34);
+  }
+}
+
+.gacha-showcase-shatter {
+  transform-origin: var(--shatter-ox, 50%) var(--shatter-oy, 48%);
+  animation: gachaShowcaseShatter 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes gachaFakeoutShatterImg {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.24);
+  }
+}
+
+.gacha-fakeout-shatter-img {
+  animation: gachaFakeoutShatterImg 240ms cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes gachaGoldFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  16% {
+    opacity: 0.94;
+    transform: scale(1.08);
+  }
+  42% {
+    opacity: 0.52;
+    transform: scale(1.16);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+.gacha-gold-flash {
+  animation: gachaGoldFlash 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes gachaPurpleFlash {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  48% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.gacha-purple-flash {
+  animation: gachaPurpleFlash 720ms ease-out forwards;
+}
+
+@keyframes gachaRayRotate {
+  0% { transform: translate(-50%, -50%) rotate(0deg); }
+  100% { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+.gacha-sun-rays {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 244, 184, 0.34) 0deg 10deg,
+    rgba(216, 156, 36, 0) 10deg 28deg,
+    rgba(255, 214, 102, 0.24) 28deg 34deg,
+    rgba(216, 156, 36, 0) 34deg 52deg
+  );
+  mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.75) 38%, rgba(0, 0, 0, 0) 72%);
+  -webkit-mask-image: radial-gradient(circle, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.75) 38%, rgba(0, 0, 0, 0) 72%);
+  animation: gachaRayRotate 18s linear infinite;
+}
+
+/* ---- 满屏紫霞雾 ---- */
+@keyframes gachaMistDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(-6%, 4%, 0) scale(0.92);
+  }
+  18% {
+    opacity: 0.85;
+  }
+  58% {
+    opacity: 0.68;
+    transform: translate3d(5%, -4%, 0) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(8%, -8%, 0) scale(1.12);
+  }
+}
+
+.gacha-purple-mist {
+  animation: gachaMistDrift var(--mist-dur, 2400ms) ease-in-out forwards;
+}
+
+/* 持久紫霞氛围层（SSR 特写期间轻柔呼吸） */
+@keyframes gachaMistAmbient {
+  0%, 100% {
+    opacity: 0.52;
+    transform: translate3d(-2%, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: translate3d(2%, -2%, 0) scale(1.06);
+  }
+}
+
+.gacha-purple-mist-ambient {
+  animation: gachaMistAmbient 4.8s ease-in-out infinite;
+}
+
+/* ---- 飘紫花瓣 / 紫电灵尘 ---- */
+@keyframes gachaPetalFall {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg) rotateY(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(calc(var(--drift-x, 30px) * 0.6), 440px, 0) rotate(calc(var(--spin, 360deg) * 0.5)) rotateY(190deg);
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(var(--drift-x, 30px), 920px, 0) rotate(var(--spin, 360deg)) rotateY(380deg);
+    opacity: 0;
+  }
+}
+
+.gacha-petal {
+  animation: gachaPetalFall var(--dur, 2.4s) cubic-bezier(0.24, 0.52, 0.36, 1) forwards;
+}
+
+/* ---- 满屏金箔撒花 ---- */
+@keyframes gachaGoldLeafFall {
+  0% {
+    transform: translate3d(0, -24px, 0) rotate(0deg) rotateX(0deg) scale(0.9);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(calc(var(--drift-x, 34px) * -0.45), 460px, 0) rotate(calc(var(--spin, 420deg) * 0.55)) rotateX(220deg) scale(1.05);
+    opacity: 0.98;
+  }
+  100% {
+    transform: translate3d(var(--drift-x, 34px), 930px, 0) rotate(var(--spin, 420deg)) rotateX(480deg) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.gacha-gold-leaf {
+  animation: gachaGoldLeafFall var(--dur, 2.5s) cubic-bezier(0.18, 0.58, 0.32, 1) forwards;
+}
+
+/* ---- 3D 翻牌（iOS Safari 防透背物理双保险）与古朴牌背含蓄呼吸 ---- */
+.gacha-card-3d {
+  perspective: 960px;
+  -webkit-perspective: 960px;
+  overflow: visible;
+}
+
+.gacha-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+  -webkit-transform: rotateY(0deg);
+  transform: rotateY(0deg);
+  transition: transform 400ms cubic-bezier(0.42, 0, 0.58, 1);
+  will-change: transform;
+}
+
+.gacha-card-inner[data-flipped="true"] {
+  -webkit-transform: rotateY(180deg);
+  transform: rotateY(180deg);
+}
+
+/* 绝不在 3D 面本身挂 overflow:hidden、box-shadow 动画或 z-10，防止 WebKit 压平 preserve-3d */
+.gacha-card-back,
+.gacha-card-front {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  transition: opacity 1ms linear 200ms, visibility 0ms linear 200ms;
+}
+
+.gacha-card-back {
+  -webkit-transform: rotateY(0deg) translateZ(1px);
+  transform: rotateY(0deg) translateZ(1px);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.gacha-card-inner[data-flipped="true"] .gacha-card-back {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.gacha-card-front {
+  -webkit-transform: rotateY(180deg) translateZ(1px);
+  transform: rotateY(180deg) translateZ(1px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.gacha-card-inner[data-flipped="true"] .gacha-card-front {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+@keyframes gachaBackShimmerMid {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(23, 22, 20, 0.1), inset 0 0 0 1px rgba(198, 47, 36, 0.12);
+  }
+  50% {
+    box-shadow: 0 5px 16px rgba(63, 184, 150, 0.2), inset 0 0 10px rgba(63, 184, 150, 0.14);
+  }
+}
+
+@keyframes gachaBackShimmerHigh {
+  0%, 100% {
+    box-shadow: 0 4px 14px rgba(23, 22, 20, 0.12), inset 0 0 0 1px rgba(198, 47, 36, 0.18);
+  }
+  50% {
+    box-shadow: 0 6px 20px rgba(168, 85, 247, 0.24), inset 0 0 12px rgba(233, 213, 255, 0.22);
+  }
+}
+
+@keyframes gachaBackShimmerSp {
+  0%, 100% {
+    box-shadow: 0 4px 14px rgba(23, 22, 20, 0.12), inset 0 0 0 1px rgba(198, 47, 36, 0.18);
+  }
+  50% {
+    box-shadow: 0 6px 22px rgba(216, 156, 36, 0.34), inset 0 0 14px rgba(255, 244, 184, 0.28);
+  }
+}
+
+.gacha-back-breathe-sr {
+  animation: gachaBackShimmerMid 2.6s ease-in-out infinite;
+}
+
+.gacha-back-breathe-ssr {
+  animation: gachaBackShimmerHigh 2.2s ease-in-out infinite;
+}
+
+.gacha-back-breathe-sp {
+  animation: gachaBackShimmerSp 1.9s ease-in-out infinite;
+}
+
+/* ---- 破封反转（Fake-out） ---- */
+@keyframes gachaFakeoutJitter {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  20% { transform: scale(1.03) rotate(-1.5deg); }
+  45% { transform: scale(1.05) rotate(1.8deg); }
+  70% { transform: scale(1.06) rotate(-1.4deg); }
+  90% { transform: scale(1.09) rotate(0.8deg); }
+}
+
+.gacha-fakeout-jitter {
+  animation: gachaFakeoutJitter 240ms ease-in-out;
+}
+
+@keyframes gachaFakeoutCrackCard {
+  0% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  55% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.02);
+    opacity: 0;
+  }
+}
+
+.gacha-fakeout-crack {
+  animation: gachaFakeoutCrackCard 240ms ease-out forwards;
+}
+
+/* ---- SSR / SP 翻页边框呼吸与烛龙昼夜极光 ---- */
+@keyframes gachaSsrFrameGlow {
+  0%, 100% {
+    box-shadow: 0 8px 22px rgba(110, 46, 168, 0.26), 0 0 0 1px rgba(168, 85, 247, 0.38);
+  }
+  50% {
+    box-shadow: 0 10px 28px rgba(168, 85, 247, 0.42), 0 0 0 2px rgba(233, 213, 255, 0.56);
+  }
+}
+
+.gacha-frame-ssr {
+  animation: gachaSsrFrameGlow 2.4s ease-in-out infinite;
+}
+
+@keyframes gachaSpFrameGlow {
+  0%, 100% {
+    box-shadow: 0 8px 24px rgba(216, 156, 36, 0.36), 0 0 0 1.5px rgba(255, 244, 184, 0.65);
+  }
+  50% {
+    box-shadow: 0 12px 32px rgba(198, 47, 36, 0.4), 0 0 18px rgba(255, 244, 184, 0.52);
+  }
+}
+
+.gacha-frame-sp {
+  animation: gachaSpFrameGlow 2s ease-in-out infinite;
+}
+
+/* SP 烛龙专属：昼夜极光鎏金边框 */
+@keyframes gachaZhulongAuroraBorder {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.gacha-zhulong-aurora {
+  background: linear-gradient(
+    130deg,
+    #FFF4B8 0%,
+    #D89C24 22%,
+    #C62F24 40%,
+    #A855F7 60%,
+    #3FB896 78%,
+    #FFF4B8 100%
+  );
+  background-size: 260% 260%;
+  animation: gachaZhulongAuroraBorder 3.8s ease-in-out infinite;
+}
+
+/* ---- 降临特写 & 印章重盖 ---- */
+@keyframes gachaShowcaseEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.gacha-showcase-enter {
+  animation: gachaShowcaseEnter 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gachaStampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(2.3) rotate(-18deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
+.gacha-stamp-slam {
+  animation: gachaStampSlam 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---- 翻页平滑入场 ---- */
+@keyframes gachaPageFromRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes gachaPageFromLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.gacha-page-next {
+  animation: gachaPageFromRight 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gacha-page-prev {
+  animation: gachaPageFromLeft 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---- 欧气总览阶梯弹出 ---- */
+@keyframes gachaTrophyPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.gacha-trophy-pop {
+  animation: gachaTrophyPop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---- 无障碍降动效 ---- */
+@media (prefers-reduced-motion: reduce) {
+  .gacha-shake-ssr,
+  .gacha-shake-sp,
+  .gacha-paper-gather,
+  .gacha-converge-ring,
+  .gacha-ripple-ring,
+  .gacha-beam-shoot,
+  .gacha-dark-hold,
+  .gacha-dark-hold-crack,
+  .gacha-shatter-scrim,
+  .gacha-shatter-plate,
+  .gacha-shatter-pulse,
+  .gacha-shatter-core,
+  .gacha-glass-shard,
+  .gacha-showcase-shatter,
+  .gacha-fakeout-shatter-img,
+  .gacha-gold-flash,
+  .gacha-purple-flash,
+  .gacha-sun-rays,
+  .gacha-purple-mist,
+  .gacha-purple-mist-ambient,
+  .gacha-petal,
+  .gacha-gold-leaf,
+  .gacha-back-breathe-sr,
+  .gacha-back-breathe-ssr,
+  .gacha-back-breathe-sp,
+  .gacha-fakeout-jitter,
+  .gacha-fakeout-crack,
+  .gacha-frame-ssr,
+  .gacha-frame-sp,
+  .gacha-zhulong-aurora,
+  .gacha-showcase-enter,
+  .gacha-stamp-slam,
+  .gacha-page-next,
+  .gacha-page-prev,
+  .gacha-trophy-pop {
+    animation: none !important;
+  }
+
+  .gacha-card-inner,
+  .gacha-card-back,
+  .gacha-card-front {
+    transition: none !important;
+    transition-delay: 0ms !important;
+  }
+}

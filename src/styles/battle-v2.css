@@ -1,0 +1,479 @@
+/* 《山海异灵录》2.0 战斗视觉与 45° 斜切大招特写样式
+ * 严格遵循「明刊朱墨套印志」温润高质感
+ */
+
+/* ==================== 震屏反馈 ==================== */
+@keyframes b2ShakeSm {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-3px, 2px, 0); }
+  45% { transform: translate3d(3px, -2px, 0); }
+  70% { transform: translate3d(-2px, 1px, 0); }
+}
+
+@keyframes b2ShakeLg {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  12% { transform: translate3d(-6px, 4px, 0); }
+  26% { transform: translate3d(6px, -4px, 0); }
+  42% { transform: translate3d(-5px, 3px, 0); }
+  58% { transform: translate3d(4px, -2px, 0); }
+  74% { transform: translate3d(-3px, 2px, 0); }
+  88% { transform: translate3d(2px, -1px, 0); }
+}
+
+@keyframes b2HitstopJitter {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  33% { transform: translate3d(-1.5px, 1px, 0); }
+  66% { transform: translate3d(1.5px, -1px, 0); }
+}
+
+.b2-shake-sm {
+  animation: b2ShakeSm 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.b2-shake-lg {
+  animation: b2ShakeLg 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.b2-hitstop-jitter {
+  animation: b2HitstopJitter 55ms linear infinite;
+}
+
+/* ==================== 45° 斜切暗场顿帧立绘特写 ==================== */
+@keyframes b2CutinBackdrop {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes b2CutinBandSlice {
+  0% {
+    opacity: 0;
+    transform: translate3d(-12%, 4%, 0) scaleY(0.12);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1.04);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(8%, -3%, 0) scaleY(0.08);
+  }
+}
+
+@keyframes b2CutinHeroDash {
+  0% {
+    opacity: 0;
+    transform: translate3d(-62%, 18%, 0) scale(1.16);
+  }
+  14% {
+    opacity: 1;
+    transform: translate3d(2%, -1%, 0) scale(1.04);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.08);
+  }
+  56% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.03);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(1.5%, -0.5%, 0) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(44%, -14%, 0) scale(1.14);
+  }
+}
+
+@keyframes b2CutinEdgeFlare {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 180;
+  }
+  16% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  82% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -120;
+  }
+}
+
+@keyframes b2CutinSpeedStreak {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.92;
+  }
+  80% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(160%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes b2CutinSkillSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(34px, -12px, 0) scale(1.38);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(0.97);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.02);
+  }
+  82% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-22px, 6px, 0) scale(0.94);
+  }
+}
+
+@keyframes b2CutinSealStamp {
+  0%, 16% {
+    opacity: 0;
+    transform: scale(2.5) rotate(-22deg);
+  }
+  26% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-5deg);
+  }
+  33% {
+    opacity: 1;
+    transform: scale(1.03) rotate(-7deg);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9) rotate(-6deg);
+  }
+}
+
+@keyframes b2CutinFlashPulse {
+  0% { opacity: 0; }
+  12% { opacity: 0.88; }
+  100% { opacity: 0; }
+}
+
+@keyframes b2ZhulongWheelSlow {
+  from { transform: translate(-50%, -50%) rotate(0deg) scale(1); }
+  to { transform: translate(-50%, -50%) rotate(42deg) scale(1.02); }
+}
+
+@keyframes b2ZhulongWheelBurst {
+  from { transform: translate(-50%, -50%) rotate(42deg) scale(1.04); }
+  to { transform: translate(-50%, -50%) rotate(210deg) scale(1.22); }
+}
+
+@keyframes b2ZhulongAuroraSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-45%, 18%, 0) rotate(-21deg) scaleX(0.4);
+  }
+  30% {
+    opacity: 0.92;
+    transform: translate3d(0, 0, 0) rotate(-21deg) scaleX(1.1);
+  }
+  100% {
+    opacity: 0.35;
+    transform: translate3d(38%, -15%, 0) rotate(-21deg) scaleX(1.28);
+  }
+}
+
+@keyframes b2CutinCrackFlash {
+  0%, 10% { opacity: 0; }
+  18% { opacity: 1; }
+  45% { opacity: 0.65; }
+  80% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
+
+.b2-cutin-backdrop {
+  background: radial-gradient(
+    ellipse 92% 72% at 50% 54%,
+    rgba(24, 18, 16, 0.56) 0%,
+    rgba(13, 11, 10, 0.72) 100%
+  );
+  animation: b2CutinBackdrop var(--cutin-dur, 950ms) cubic-bezier(0.2, 0.85, 0.3, 1) both;
+}
+
+.b2-cutin-band {
+  /* 左下 → 右上平行 45° 感斜切特写带 */
+  clip-path: polygon(0% 56%, 100% 18%, 100% 56%, 0% 94%);
+  transform-origin: 50% 56%;
+  animation: b2CutinBandSlice var(--cutin-dur, 950ms) cubic-bezier(0.18, 0.92, 0.25, 1) both;
+}
+
+.b2-cutin-band-ssr {
+  background:
+    radial-gradient(ellipse 68% 58% at 44% 58%, rgba(245, 210, 118, 0.28) 0%, rgba(168, 85, 247, 0.22) 38%, rgba(30, 12, 54, 0) 74%),
+    linear-gradient(156deg, #1A0B2E 0%, #4C1D95 36%, #6E2EA8 56%, #2C1252 80%, #160A24 100%);
+}
+
+.b2-cutin-band-sp {
+  background:
+    radial-gradient(ellipse 72% 62% at 46% 56%, rgba(255, 244, 184, 0.44) 0%, rgba(216, 156, 36, 0.34) 36%, rgba(159, 34, 25, 0) 74%),
+    linear-gradient(156deg, #1E0605 0%, #6B110B 34%, #B7261C 55%, #7A1A10 78%, #1C0806 100%);
+}
+
+.b2-cutin-band-zhulong-closed {
+  background:
+    radial-gradient(ellipse 66% 58% at 46% 56%, rgba(56, 108, 168, 0.26) 0%, rgba(17, 24, 48, 0.72) 56%, rgba(9, 12, 24, 0.96) 100%),
+    linear-gradient(156deg, #090C1A 0%, #16233F 50%, #0A0E1E 100%);
+}
+
+.b2-cutin-band-zhulong-open {
+  background:
+    radial-gradient(ellipse 76% 66% at 48% 54%, rgba(255, 244, 184, 0.56) 0%, rgba(56, 189, 248, 0.38) 38%, rgba(20, 184, 166, 0.24) 62%, rgba(28, 12, 46, 0.96) 100%),
+    linear-gradient(156deg, #101730 0%, #1D4E68 38%, #0F766E 54%, #B7261C 86%, #180A1A 100%);
+}
+
+.b2-cutin-hero {
+  animation: b2CutinHeroDash var(--cutin-dur, 950ms) cubic-bezier(0.16, 0.92, 0.24, 1) both;
+  will-change: transform, opacity;
+}
+
+.b2-cutin-edge-line {
+  stroke-dasharray: 160;
+  animation: b2CutinEdgeFlare var(--cutin-dur, 950ms) cubic-bezier(0.18, 0.9, 0.25, 1) both;
+}
+
+.b2-cutin-speed-streak {
+  position: absolute;
+  height: 2px;
+  border-radius: 999px;
+  animation: b2CutinSpeedStreak var(--streak-dur, 420ms) linear var(--streak-delay, 0ms) infinite both;
+}
+
+.b2-cutin-skill-slam {
+  animation: b2CutinSkillSlam var(--cutin-dur, 950ms) cubic-bezier(0.16, 0.9, 0.22, 1) both;
+  will-change: transform, opacity;
+}
+
+.b2-cutin-seal-stamp {
+  animation: b2CutinSealStamp var(--cutin-dur, 950ms) cubic-bezier(0.18, 0.94, 0.24, 1) both;
+  will-change: transform, opacity;
+}
+
+.b2-cutin-flash {
+  animation: b2CutinFlashPulse 260ms ease-out both;
+}
+
+.b2-cutin-crack {
+  animation: b2CutinCrackFlash var(--cutin-dur, 950ms) ease-out both;
+}
+
+.b2-zhulong-wheel-closed {
+  animation: b2ZhulongWheelSlow 520ms linear both;
+}
+
+.b2-zhulong-wheel-open {
+  animation: b2ZhulongWheelBurst 640ms cubic-bezier(0.18, 0.88, 0.25, 1) both;
+}
+
+.b2-zhulong-aurora {
+  animation: b2ZhulongAuroraSweep 520ms cubic-bezier(0.18, 0.9, 0.25, 1) both;
+}
+
+/* ==================== 底部大招就绪头像燃焰抬升 ==================== */
+@keyframes b2UltReadyBreath {
+  0%, 100% {
+    box-shadow:
+      0 6px 14px rgba(198, 47, 36, 0.42),
+      0 0 0 1px rgba(246, 207, 105, 0.65),
+      inset 0 0 10px rgba(246, 207, 105, 0.22);
+  }
+  50% {
+    box-shadow:
+      0 8px 20px rgba(216, 156, 36, 0.56),
+      0 0 0 2.5px rgba(255, 224, 130, 0.9),
+      inset 0 0 14px rgba(213, 58, 46, 0.34);
+  }
+}
+
+@keyframes b2UltFlameTip {
+  0%, 100% {
+    transform: scaleY(0.88) translateY(1px);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scaleY(1.18) translateY(-2px);
+    opacity: 1;
+  }
+}
+
+.b2-ult-ready-avatar {
+  transform: translate3d(0, -4px, 0);
+  animation: b2UltReadyBreath 1.2s ease-in-out infinite;
+  border-color: #F2B84B !important;
+  background: linear-gradient(180deg, #541611 0%, #2C1210 100%) !important;
+}
+
+.b2-ult-ready-avatar:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.96);
+}
+
+.b2-ult-flame-tag {
+  animation: b2UltFlameTip 0.9s ease-in-out infinite;
+}
+
+/* ==================== 章节环境粒子飘落物 ==================== */
+@keyframes b2AmbientRise {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.8);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--mote-alpha, 0.65);
+  }
+  65% {
+    transform: translate3d(var(--drift-x, 12px), -54px, 0) scale(1.1);
+    opacity: var(--mote-alpha, 0.55);
+  }
+  100% {
+    transform: translate3d(calc(var(--drift-x, 12px) * -0.4), -112px, 0) scale(0.5);
+    opacity: 0;
+  }
+}
+
+@keyframes b2AmbientFall {
+  0% {
+    transform: translate3d(0, -14px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  16% {
+    opacity: var(--mote-alpha, 0.7);
+  }
+  55% {
+    transform: translate3d(var(--drift-x, 18px), 58px, 0) rotate(120deg);
+    opacity: var(--mote-alpha, 0.6);
+  }
+  100% {
+    transform: translate3d(calc(var(--drift-x, 18px) * 0.6), 132px, 0) rotate(240deg);
+    opacity: 0;
+  }
+}
+
+@keyframes b2AmbientFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.86);
+    opacity: 0.2;
+  }
+  38% {
+    transform: translate3d(var(--drift-x, 10px), -14px, 0) scale(1.18);
+    opacity: var(--mote-alpha, 0.78);
+  }
+  72% {
+    transform: translate3d(calc(var(--drift-x, 10px) * -0.7), -24px, 0) scale(0.96);
+    opacity: calc(var(--mote-alpha, 0.78) * 0.62);
+  }
+}
+
+.b2-ambient-rise {
+  animation: b2AmbientRise var(--mote-dur, 4.8s) linear var(--mote-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.b2-ambient-fall {
+  animation: b2AmbientFall var(--mote-dur, 6.2s) linear var(--mote-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.b2-ambient-float {
+  animation: b2AmbientFloat var(--mote-dur, 5.4s) ease-in-out var(--mote-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+/* ==================== 阵亡残影与受击闪白 ==================== */
+.b2-unit-hit-flash {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.94) 0%, rgba(255, 248, 240, 0.76) 72%, rgba(255, 255, 255, 0.55) 100%);
+}
+
+.b2-unit-ghost {
+  opacity: 0.24;
+  filter: grayscale(1) contrast(0.75);
+}
+
+/* ==================== 结算 MVP 印章与三维统计条 ==================== */
+@keyframes b2MvpStamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-8deg);
+  }
+}
+
+.b2-mvp-stamp {
+  animation: b2MvpStamp 420ms cubic-bezier(0.2, 0.92, 0.26, 1) 140ms both;
+}
+
+.b2-stat-bar-fill {
+  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ==================== 无障碍减动效 ==================== */
+@media (prefers-reduced-motion: reduce) {
+  .b2-shake-sm,
+  .b2-shake-lg,
+  .b2-hitstop-jitter,
+  .b2-cutin-backdrop,
+  .b2-cutin-band,
+  .b2-cutin-hero,
+  .b2-cutin-edge-line,
+  .b2-cutin-speed-streak,
+  .b2-cutin-skill-slam,
+  .b2-cutin-seal-stamp,
+  .b2-cutin-flash,
+  .b2-cutin-crack,
+  .b2-zhulong-wheel-closed,
+  .b2-zhulong-wheel-open,
+  .b2-zhulong-aurora,
+  .b2-ult-ready-avatar,
+  .b2-ult-flame-tag,
+  .b2-ambient-rise,
+  .b2-ambient-fall,
+  .b2-ambient-float,
+  .b2-mvp-stamp {
+    animation: none !important;
+  }
+
+  .b2-stat-bar-fill {
+    transition: none;
+  }
+}

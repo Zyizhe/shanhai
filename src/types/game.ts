@@ -335,6 +335,10 @@ export interface SaveData {
   };
   settings: {
     muted: boolean;
+    bgmMuted?: boolean;
+    bgmVolume?: number;
+    sfxVolume?: number;
+    ultCutinMode?: 'all' | 'once' | 'off';
     autoUlt: boolean;
     battleSpeed: 1 | 2 | 4;
     gmMode: boolean;

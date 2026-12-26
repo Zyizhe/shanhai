@@ -87,11 +87,12 @@ export function SummonTab() {
       }
     : pool.rates;
 
+  // 第一套抽卡品质色阶：SP 朱金 / SSR 紫霞 / SR 翠青 / R 苍蓝
   const rateRows = [
-    { key: 'SP', value: formatRatePct(effectiveRates.SP, true), labelClass: 'text-[#B4251B]' },
-    { key: 'SSR', value: formatRatePct(effectiveRates.SSR, true), labelClass: 'text-[#8A5C0C]' },
-    { key: 'SR', value: formatRatePct(effectiveRates.SR, false), labelClass: 'text-[#5B337A]' },
-    { key: 'R', value: formatRatePct(effectiveRates.R, false), labelClass: 'text-[#284B6E]' },
+    { key: 'SP', value: formatRatePct(effectiveRates.SP, true), labelClass: 'text-[#B4251B]', dotColor: '#D89C24' },
+    { key: 'SSR', value: formatRatePct(effectiveRates.SSR, true), labelClass: 'text-[#6E2EA8]', dotColor: '#A855F7' },
+    { key: 'SR', value: formatRatePct(effectiveRates.SR, false), labelClass: 'text-[#1C634D]', dotColor: '#3FB896' },
+    { key: 'R', value: formatRatePct(effectiveRates.R, false), labelClass: 'text-[#284B6E]', dotColor: '#4D82B8' },
   ];
 
   const startSummon = useCallback(
@@ -476,11 +477,16 @@ export function SummonTab() {
               }`}
             >
               {rateRows.map((row) => (
-                <div key={row.key} className="flex items-baseline justify-center gap-1 px-1">
-                  <span className={`text-[10px] font-bold tracking-[0.04em] ${row.labelClass}`}>
+                <div key={row.key} className="flex items-center justify-center gap-1 px-1">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: row.dotColor }}
+                  />
+                  <span className={`text-[10px] font-bold tracking-[0.03em] ${row.labelClass}`}>
                     {row.key}
                   </span>
-                  <span className="tabular-nums text-[11px] font-semibold text-[#171614]">
+                  <span className="tabular-nums text-[10.5px] font-semibold text-[#171614]">
                     {row.value}
                   </span>
                 </div>

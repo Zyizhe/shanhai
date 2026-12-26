@@ -1,8 +1,16 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { GM_RATE_PRESETS } from '@/data/gacha';
 import { exportSaveCode } from '@/storage/saveCode';
 import { useGameStore } from '@/store/useGameStore';
-import { playPaymentDing } from '@/utils/sfx';
+import type { SaveData } from '@/types/game';
+import { setBgmScene, syncBgmFromSettings, unlockBgm, type BgmScene } from '@/utils/bgm';
+import {
+  playPaymentDing,
+  playSpiritImpact,
+  playSummonBurst,
+  playTap,
+  unlockAudio,
+} from '@/utils/sfx';
 import { SealBadge } from './SealBadge';
 import {
   IconCheck,
@@ -17,13 +25,57 @@ import {
   IconVolumeMute,
 } from './WoodcutIcons';
 
+const BGM_SCENES: { id: BgmScene; label: string; tone: string }[] = [
+  { id: 'main', label: '琴瑟和鸣', tone: 'G宫' },
+  { id: 'battle', label: '战鼓激越', tone: 'D羽' },
+  { id: 'summon', label: '太古祈灵', tone: 'E五声' },
+];
+
+const SFX_DEMOS: { id: string; label: string; sub: string; play: () => void }[] = [
+  {
+    id: 'axe',
+    label: '重斧',
+    sub: '刑天暴击',
+    play: () => playSpiritImpact({ spiritId: 'xingtian', faction: 'shuangjin', vfxKind: 'slash', isCrit: true }),
+  },
+  {
+    id: 'fire',
+    label: '烈焰',
+    sub: '祝融爆燃',
+    play: () => playSpiritImpact({ spiritId: 'zhurong', faction: 'chiyao', vfxKind: 'fire', isUlt: true }),
+  },
+  {
+    id: 'thunder',
+    label: '雷霆',
+    sub: '应龙紫雷',
+    play: () => playSpiritImpact({ spiritId: 'yinglong', faction: 'xuanming', vfxKind: 'thunder', isCrit: true }),
+  },
+  {
+    id: 'sp',
+    label: '太古裂屏',
+    sub: 'SP 炸屏',
+    play: () => playSummonBurst('SP'),
+  },
+];
+
+const CUTIN_MODES: { id: NonNullable<SaveData['settings']['ultCutinMode']>; label: string }[] = [
+  { id: 'all', label: '全部展示' },
+  { id: 'once', label: '每战首次' },
+  { id: 'off', label: '关闭' },
+];
+
 export function SettingsModal() {
   const settingsOpen = useGameStore((s) => s.settingsOpen);
   const setSettingsOpen = useGameStore((s) => s.setSettingsOpen);
+  const activeTab = useGameStore((s) => s.activeTab);
   const save = useGameStore((s) => s.save);
   const saveBackend = useGameStore((s) => s.saveBackend);
   const storagePersistStatus = useGameStore((s) => s.storagePersistStatus);
   const toggleMuted = useGameStore((s) => s.toggleMuted);
+  const toggleBgmMuted = useGameStore((s) => s.toggleBgmMuted);
+  const setBgmVolume = useGameStore((s) => s.setBgmVolume);
+  const setSfxVolume = useGameStore((s) => s.setSfxVolume);
+  const setUltCutinMode = useGameStore((s) => s.setUltCutinMode);
   const toggleGmMode = useGameStore((s) => s.toggleGmMode);
   const setGmRatePreset = useGameStore((s) => s.setGmRatePreset);
   const gmGrantPack = useGameStore((s) => s.gmGrantPack);
@@ -36,8 +88,124 @@ export function SettingsModal() {
   const [copied, setCopied] = useState(false);
   const [versionTapCount, setVersionTapCount] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [previewScene, setPreviewScene] = useState<BgmScene | null>(null);
+  const [activeSfxDemo, setActiveSfxDemo] = useState<string | null>(null);
+  const lastBgmVolRef = useRef(0.45);
+  const lastSfxVolRef = useRef(0.85);
 
   if (!settingsOpen) return null;
+
+  const masterMuted = save.settings.muted;
+  const bgmMuted = save.settings.bgmMuted ?? false;
+  const bgmVolume = save.settings.bgmVolume ?? 0.45;
+  const sfxVolume = save.settings.sfxVolume ?? 0.85;
+  const ultCutinMode = save.settings.ultCutinMode ?? 'all';
+  const defaultTabScene: BgmScene = activeTab === 'summon' ? 'summon' : 'main';
+  const currentBgmChip: BgmScene = previewScene ?? defaultTabScene;
+
+  const closeModal = () => {
+    if (previewScene !== null) {
+      setPreviewScene(null);
+      setBgmScene(defaultTabScene);
+    }
+    setSettingsOpen(false);
+  };
+
+  const handleToggleMasterMute = () => {
+    toggleMuted();
+    syncBgmFromSettings();
+  };
+
+  const handleToggleBgm = () => {
+    if (masterMuted) {
+      // 若处于总静音下点开 BGM，一并解除总静音并确保 BGM 有音量且未静音
+      toggleMuted();
+      if (bgmMuted) toggleBgmMuted();
+      if (bgmVolume <= 0.001) {
+        setBgmVolume(lastBgmVolRef.current > 0.05 ? lastBgmVolRef.current : 0.45);
+      }
+      unlockBgm();
+    } else if (bgmMuted || bgmVolume <= 0.001) {
+      if (bgmMuted) toggleBgmMuted();
+      if (bgmVolume <= 0.001) {
+        setBgmVolume(lastBgmVolRef.current > 0.05 ? lastBgmVolRef.current : 0.45);
+      }
+      unlockBgm();
+    } else {
+      lastBgmVolRef.current = bgmVolume;
+      toggleBgmMuted();
+    }
+    syncBgmFromSettings();
+  };
+
+  const handleBgmVolumeChange = (nextVal: number) => {
+    if (nextVal > 0.05) lastBgmVolRef.current = nextVal;
+    setBgmVolume(nextVal);
+    if (nextVal > 0 && bgmMuted) {
+      toggleBgmMuted();
+    }
+    unlockBgm();
+    syncBgmFromSettings();
+  };
+
+  const handlePreviewBgm = (scene: BgmScene) => {
+    if (masterMuted || bgmMuted || bgmVolume <= 0.001) {
+      showToast(
+        masterMuted
+          ? '当前已总静音，请先解除静音再试听'
+          : bgmMuted
+            ? '背景音乐已静音，请先开启再试听'
+            : '背景音乐音量为 0，请先调高音量再试听',
+      );
+      return;
+    }
+    setPreviewScene(scene);
+    unlockBgm();
+    setBgmScene(scene);
+    const meta = BGM_SCENES.find((s) => s.id === scene);
+    if (meta) {
+      showToast(`正在试听：${meta.label}（${meta.tone}）`);
+    }
+  };
+
+  const handleToggleSfx = () => {
+    if (masterMuted) {
+      toggleMuted();
+      if (sfxVolume <= 0.001) {
+        setSfxVolume(lastSfxVolRef.current > 0.05 ? lastSfxVolRef.current : 0.85);
+      }
+      unlockAudio();
+      syncBgmFromSettings();
+      return;
+    }
+    if (sfxVolume > 0.001) {
+      lastSfxVolRef.current = sfxVolume;
+      setSfxVolume(0);
+    } else {
+      const restore = lastSfxVolRef.current > 0.05 ? lastSfxVolRef.current : 0.85;
+      setSfxVolume(restore);
+      unlockAudio();
+      playTap();
+    }
+  };
+
+  const handleSfxVolumeChange = (nextVal: number) => {
+    if (nextVal > 0.05) lastSfxVolRef.current = nextVal;
+    setSfxVolume(nextVal);
+  };
+
+  const handleAuditionSfx = (demoId: string) => {
+    if (masterMuted || sfxVolume <= 0.001) {
+      showToast(masterMuted ? '当前已总静音，请先解除静音' : '音效音量为 0，请先调高音效');
+      return;
+    }
+    const demo = SFX_DEMOS.find((d) => d.id === demoId);
+    if (!demo) return;
+    unlockAudio();
+    setActiveSfxDemo(demo.id);
+    demo.play();
+    showToast(`正在试听：${demo.label}（${demo.sub}）`);
+  };
 
   const handleCopyCode = async () => {
     const code = exportSaveCode(save);
@@ -57,7 +225,7 @@ export function SettingsModal() {
     if (res.ok) {
       setImportError(null);
       setImportText('');
-      setSettingsOpen(false);
+      closeModal();
     } else {
       setImportError(res.error);
     }
@@ -80,17 +248,21 @@ export function SettingsModal() {
         ? '浏览器暂未授予持久锁（建议常备存档码）'
         : '环境不支持 persist()（建议常备存档码）';
 
+  const isBgmEffectivelyMuted = masterMuted || bgmMuted || bgmVolume <= 0.001;
+  const bgmBadgeText = masterMuted ? '总静音中' : bgmMuted || bgmVolume <= 0.001 ? '已静音' : '奏鸣中';
+  const sfxBadgeText = masterMuted ? '总静音中' : sfxVolume <= 0.001 ? '已静音' : '开启';
+
   return (
     <div
       className="absolute inset-0 z-50 flex items-center justify-center p-3.5"
       style={{ backgroundColor: 'rgba(23, 22, 20, 0.68)' }}
-      onClick={() => setSettingsOpen(false)}
+      onClick={closeModal}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="设置与双保险存档"
-        className="relative flex max-h-[85%] w-full flex-col overflow-hidden rounded-[14px] border-[1.5px] border-[#171614]/55 bg-[#FAF7F0] p-[5px]"
+        className="relative flex max-h-[86%] w-full flex-col overflow-hidden rounded-[14px] border-[1.5px] border-[#171614]/55 bg-[#FAF7F0] p-[5px]"
         style={{
           boxShadow:
             '0 18px 44px rgba(23, 22, 20, 0.34), 0 4px 12px rgba(23, 22, 20, 0.14)',
@@ -104,11 +276,11 @@ export function SettingsModal() {
               <h2 className="font-display text-[16px] font-bold tracking-[0.06em] text-[#171614]">
                 设置与双保险存档
               </h2>
-              <SealBadge tone="ink">v1.0</SealBadge>
+              <SealBadge tone="cinnabar">v2.0</SealBadge>
             </div>
             <button
               type="button"
-              onClick={() => setSettingsOpen(false)}
+              onClick={closeModal}
               aria-label="关闭设置"
               className="btn-chop-paper flex h-7 w-7 items-center justify-center rounded-[9px] text-[#171614]"
             >
@@ -138,39 +310,173 @@ export function SettingsModal() {
               </p>
             </div>
 
-            {/* 音效设置 */}
-            <div className="flex items-stretch gap-2">
-              <button
-                type="button"
-                onClick={toggleMuted}
-                className="btn-chop-paper flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[9px] px-3 py-2.5 text-left"
-              >
-                <span className="flex min-w-0 items-center gap-2 text-[#171614]">
-                  {save.settings.muted ? (
+            {/* 音律与音效双控面板 */}
+            <div className="folio-box space-y-2.5 p-3">
+              <div className="flex items-center justify-between gap-2 border-b border-[#171614]/10 pb-2">
+                <span className="flex items-center gap-1.5 font-bold text-[#171614]">
+                  {masterMuted ? (
                     <IconVolumeMute className="h-4 w-4 shrink-0 text-[#6A6256]" />
                   ) : (
                     <IconVolume className="h-4 w-4 shrink-0 text-[#B4251B]" />
                   )}
-                  <span className="truncate font-medium">音效开关（合成木鱼 / 编钟 / 到账叮咚）</span>
+                  音律与音效
                 </span>
-                <SealBadge tone={save.settings.muted ? 'ink' : 'cinnabar'}>
-                  {save.settings.muted ? '已静音' : '开启'}
-                </SealBadge>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (save.settings.muted) {
-                    showToast('当前已静音，请先开启音效');
-                    return;
-                  }
-                  playPaymentDing();
-                  showToast('已试听合成编钟到账音效');
-                }}
-                className="btn-chop-ink shrink-0 whitespace-nowrap rounded-[9px] px-3 py-2.5 text-[11px] font-bold"
-              >
-                试听
-              </button>
+                <button
+                  type="button"
+                  onClick={handleToggleMasterMute}
+                  className={`rounded-[8px] border px-2 py-0.5 text-[10px] font-bold transition-transform duration-[110ms] active:translate-y-[1px] ${
+                    masterMuted
+                      ? 'border-[#8D1D15] bg-[#C62F24] text-[#FAF7F0]'
+                      : 'border-[#171614]/22 bg-[#F5F1E8] text-[#4B453C]'
+                  }`}
+                >
+                  {masterMuted ? '已总静音 · 点击恢复' : '一键总静音'}
+                </button>
+              </div>
+
+              {/* 国风背景音乐（BGM） */}
+              <div className="space-y-2 rounded-[9px] border border-[#171614]/12 bg-[#F5F1E8] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#171614]">国风背景音乐（BGM）</span>
+                  <button
+                    type="button"
+                    onClick={handleToggleBgm}
+                    className="transition-transform duration-[110ms] active:scale-95"
+                    aria-label="切换背景音乐静音"
+                  >
+                    <SealBadge tone={isBgmEffectivelyMuted ? 'ink' : 'jade'}>
+                      {bgmBadgeText}
+                    </SealBadge>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(bgmVolume * 100)}
+                    onChange={(e) => handleBgmVolumeChange(Number(e.target.value) / 100)}
+                    aria-label="背景音乐音量"
+                    className="h-1.5 flex-1 cursor-pointer rounded-full accent-[#C62F24]"
+                  />
+                  <span className="tabular-nums w-9 text-right text-[11px] font-semibold text-[#4B453C]">
+                    {Math.round(bgmVolume * 100)}%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                  {BGM_SCENES.map((scene) => {
+                    const active = currentBgmChip === scene.id;
+                    return (
+                      <button
+                        key={scene.id}
+                        type="button"
+                        onClick={() => handlePreviewBgm(scene.id)}
+                        className={`flex flex-col items-center justify-center rounded-[8px] border px-1.5 py-1.5 leading-tight transition-colors ${
+                          active
+                            ? 'border-[#8D1D15]/70 bg-[#F5E0DC] text-[#B4251B]'
+                            : 'border-[#171614]/18 bg-[#FAF7F0] text-[#4B453C]'
+                        }`}
+                      >
+                        <span className="whitespace-nowrap text-[11px] font-bold">
+                          {scene.label}
+                        </span>
+                        <span className="text-[9px] opacity-75">{scene.tone}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 游戏音效（SFX） */}
+              <div className="space-y-2 rounded-[9px] border border-[#171614]/12 bg-[#F5F1E8] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#171614]">游戏音效（SFX · CC0 真声）</span>
+                  <button
+                    type="button"
+                    onClick={handleToggleSfx}
+                    className="transition-transform duration-[110ms] active:scale-95"
+                    aria-label="切换游戏音效静音"
+                  >
+                    <SealBadge tone={masterMuted || sfxVolume <= 0.001 ? 'ink' : 'cinnabar'}>
+                      {sfxBadgeText}
+                    </SealBadge>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(sfxVolume * 100)}
+                    onChange={(e) => handleSfxVolumeChange(Number(e.target.value) / 100)}
+                    aria-label="游戏音效音量"
+                    className="h-1.5 flex-1 cursor-pointer rounded-full accent-[#C62F24]"
+                  />
+                  <span className="tabular-nums w-9 text-right text-[11px] font-semibold text-[#4B453C]">
+                    {Math.round(sfxVolume * 100)}%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                  {SFX_DEMOS.map((demo) => {
+                    const active = activeSfxDemo === demo.id;
+                    return (
+                      <button
+                        key={demo.id}
+                        type="button"
+                        onClick={() => handleAuditionSfx(demo.id)}
+                        className={`flex flex-col items-center justify-center rounded-[8px] border px-1 py-1.5 leading-tight transition-transform duration-[110ms] active:scale-95 ${
+                          active
+                            ? 'border-[#8D1D15]/70 bg-[#F5E0DC] text-[#B4251B]'
+                            : 'border-[#171614]/18 bg-[#FAF7F0] text-[#4B453C]'
+                        }`}
+                      >
+                        <span className="whitespace-nowrap text-[11px] font-bold">
+                          {demo.label}
+                        </span>
+                        <span className="whitespace-nowrap text-[9px] opacity-75">
+                          {demo.sub}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 战斗大招 45° 特写模式 */}
+              <div className="space-y-1.5 rounded-[9px] border border-[#171614]/12 bg-[#F5F1E8] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#171614]">战斗大招 45° 特写</span>
+                  <SealBadge tone="gold">
+                    {CUTIN_MODES.find((m) => m.id === ultCutinMode)?.label ?? '全部展示'}
+                  </SealBadge>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {CUTIN_MODES.map((mode) => {
+                    const active = ultCutinMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => {
+                          setUltCutinMode(mode.id);
+                          playTap();
+                        }}
+                        className={`rounded-[8px] border py-1.5 text-[11px] font-bold transition-colors ${
+                          active
+                            ? 'border-[#7D5710]/55 bg-[#F1E6CC] text-[#7D5710]'
+                            : 'border-[#171614]/18 bg-[#FAF7F0] text-[#4B453C]'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* 存档码导出与导入 */}
@@ -296,7 +602,7 @@ export function SettingsModal() {
                     onClick={async () => {
                       await resetAllData();
                       setConfirmReset(false);
-                      setSettingsOpen(false);
+                      closeModal();
                     }}
                     className="btn-chop-cinnabar flex-1 rounded-[9px] py-2 text-[11px]"
                   >
@@ -319,7 +625,7 @@ export function SettingsModal() {
               onClick={handleVersionTap}
               className="tabular-nums block w-full py-1 text-center text-[10px] tracking-[0.04em] text-[#6A6256]"
             >
-              山海异灵录 · 典藏卷 v1.0.0
+              山海异灵录 · 典藏卷 v2.0.0
             </button>
           </div>
         </div>

@@ -9,12 +9,16 @@ import { RealmTab } from '@/components/tabs/RealmTab';
 import { SpiritsTab } from '@/components/tabs/SpiritsTab';
 import { SummonTab } from '@/components/tabs/SummonTab';
 import { useGameStore } from '@/store/useGameStore';
+import { setBgmScene, syncBgmFromSettings, unlockBgm } from '@/utils/bgm';
 import { unlockAudio } from '@/utils/sfx';
 
 export function App() {
   const hydrated = useGameStore((s) => s.hydrated);
   const activeTab = useGameStore((s) => s.activeTab);
   const toast = useGameStore((s) => s.toast);
+  const muted = useGameStore((s) => s.save.settings.muted);
+  const bgmMuted = useGameStore((s) => s.save.settings.bgmMuted);
+  const bgmVolume = useGameStore((s) => s.save.settings.bgmVolume);
   const hydrate = useGameStore((s) => s.hydrate);
   const flushNow = useGameStore((s) => s.flushNow);
 
@@ -25,6 +29,7 @@ export function App() {
   useEffect(() => {
     const handleUnlock = () => {
       unlockAudio();
+      unlockBgm();
       window.removeEventListener('pointerdown', handleUnlock);
       window.removeEventListener('touchstart', handleUnlock);
     };
@@ -35,6 +40,16 @@ export function App() {
       window.removeEventListener('touchstart', handleUnlock);
     };
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    setBgmScene(activeTab === 'summon' ? 'summon' : 'main');
+  }, [hydrated, activeTab]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    syncBgmFromSettings();
+  }, [hydrated, muted, bgmMuted, bgmVolume]);
 
   useEffect(() => {
     const onVisibility = () => {
@@ -97,7 +112,10 @@ export function App() {
 
           {/* 轻量墨签 Toast 提示 */}
           {toast ? (
-            <div className="pointer-events-none absolute top-[62px] left-1/2 z-[60] w-max max-w-[92%] -translate-x-1/2">
+            <div
+              className="pointer-events-none absolute left-1/2 z-[60] w-max max-w-[92%] -translate-x-1/2"
+              style={{ top: 'calc(max(8px, var(--sat)) + 54px)' }}
+            >
               <div className="flex items-center gap-1.5 rounded-[10px] border border-[#FAF7F0]/22 bg-[#171614]/96 px-3.5 py-2 text-[11px] font-medium leading-snug text-[#FAF7F0] shadow-[0_8px_22px_rgba(23,22,20,0.28)]">
                 <span
                   aria-hidden="true"

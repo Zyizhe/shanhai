@@ -148,6 +148,10 @@ export function createInitialSave(now = Date.now()): SaveData {
     },
     settings: {
       muted: false,
+      bgmMuted: false,
+      bgmVolume: 0.45,
+      sfxVolume: 0.85,
+      ultCutinMode: 'all',
       autoUlt: true,
       battleSpeed: 1,
       gmMode: false,
@@ -327,6 +331,10 @@ export interface GameStoreState {
 
   claimAfkPreview: () => AfkClaimReceipt | null;
   toggleMuted: () => void;
+  toggleBgmMuted: () => void;
+  setBgmVolume: (volume: number) => void;
+  setSfxVolume: (volume: number) => void;
+  setUltCutinMode: (mode: 'all' | 'once' | 'off') => void;
   toggleGmMode: () => void;
   setGmRatePreset: (preset: SaveData['settings']['gmRatePreset']) => void;
   restoreFromCode: (code: string) => { ok: true } | { ok: false; error: string };
@@ -421,6 +429,19 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           ...loaded.mall,
           monthlyCardLastClaimDate: loaded.mall.monthlyCardLastClaimDate ?? '',
           claimedSpecialIds: loaded.mall.claimedSpecialIds ?? [],
+        },
+        settings: {
+          ...loaded.settings,
+          bgmMuted: loaded.settings.bgmMuted ?? false,
+          bgmVolume:
+            typeof loaded.settings.bgmVolume === 'number' && Number.isFinite(loaded.settings.bgmVolume)
+              ? Math.max(0, Math.min(1, loaded.settings.bgmVolume))
+              : 0.45,
+          sfxVolume:
+            typeof loaded.settings.sfxVolume === 'number' && Number.isFinite(loaded.settings.sfxVolume)
+              ? Math.max(0, Math.min(1, loaded.settings.sfxVolume))
+              : 0.85,
+          ultCutinMode: loaded.settings.ultCutinMode ?? 'all',
         },
       };
       set({
@@ -537,6 +558,57 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     schedulePersist(next);
   },
 
+  toggleBgmMuted: () => {
+    const currentMuted = get().save.settings.bgmMuted ?? false;
+    const next: SaveData = {
+      ...get().save,
+      settings: {
+        ...get().save.settings,
+        bgmMuted: !currentMuted,
+      },
+    };
+    set({ save: next });
+    schedulePersist(next);
+  },
+
+  setBgmVolume: (volume) => {
+    const clamped = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.45;
+    const next: SaveData = {
+      ...get().save,
+      settings: {
+        ...get().save.settings,
+        bgmVolume: clamped,
+      },
+    };
+    set({ save: next });
+    schedulePersist(next);
+  },
+
+  setSfxVolume: (volume) => {
+    const clamped = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.85;
+    const next: SaveData = {
+      ...get().save,
+      settings: {
+        ...get().save.settings,
+        sfxVolume: clamped,
+      },
+    };
+    set({ save: next });
+    schedulePersist(next);
+  },
+
+  setUltCutinMode: (mode) => {
+    const next: SaveData = {
+      ...get().save,
+      settings: {
+        ...get().save.settings,
+        ultCutinMode: mode,
+      },
+    };
+    set({ save: next });
+    schedulePersist(next);
+  },
+
   toggleGmMode: () => {
     const nextFlag = !get().save.settings.gmMode;
     const next: SaveData = {
@@ -570,8 +642,30 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   restoreFromCode: (code) => {
     const res = importSaveCode(code);
     if (!res.ok) return res;
-    set({ save: res.data });
-    void persistSave(res.data);
+    const loaded = res.data;
+    const normalized: SaveData = {
+      ...loaded,
+      mall: {
+        ...loaded.mall,
+        monthlyCardLastClaimDate: loaded.mall.monthlyCardLastClaimDate ?? '',
+        claimedSpecialIds: loaded.mall.claimedSpecialIds ?? [],
+      },
+      settings: {
+        ...loaded.settings,
+        bgmMuted: loaded.settings.bgmMuted ?? false,
+        bgmVolume:
+          typeof loaded.settings.bgmVolume === 'number' && Number.isFinite(loaded.settings.bgmVolume)
+            ? Math.max(0, Math.min(1, loaded.settings.bgmVolume))
+            : 0.45,
+        sfxVolume:
+          typeof loaded.settings.sfxVolume === 'number' && Number.isFinite(loaded.settings.sfxVolume)
+            ? Math.max(0, Math.min(1, loaded.settings.sfxVolume))
+            : 0.85,
+        ultCutinMode: loaded.settings.ultCutinMode ?? 'all',
+      },
+    };
+    set({ save: normalized });
+    void persistSave(normalized);
     get().showToast('存档恢复成功，山海灵脉已同步');
     return { ok: true };
   },

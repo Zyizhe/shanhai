@@ -1,0 +1,105 @@
+Shanhai Yilinglu (山海异灵录) — Real Recorded SFX Asset Sources & License
+=====================================================================
+
+All audio files in `public/audio/sfx/*.m4a` are layered, trimmed,
+normalized, and encoded to iOS-native AAC (.m4a, 44.1 kHz mono) exclusively
+from Creative Commons Zero (CC0 1.0 Universal — Public Domain Dedication)
+source recordings hosted on OpenGameArt.org:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Verified CC0 Source Packs & Authors:
+------------------------------------
+1. RPG Sound Pack — by artisticdude (CC0)
+   https://opengameart.org/content/rpg-sound-pack
+   Used in: shield-clang.m4a (metal-ringing.wav), whoosh-dodge.m4a (swing.wav)
+
+2. Swishes Sound Pack — by artisticdude (CC0)
+   https://opengameart.org/content/swishes-sound-pack
+   Used in: sword-slash.m4a (swish-1.wav), bow-shot.m4a (swish-11.wav, swish-13.wav),
+            whoosh-dodge.m4a (swish-9.wav)
+
+3. Freeze Spell — by artisticdude (CC0)
+   https://opengameart.org/content/freeze-spell-0
+   Used in: ice-shatter.m4a (freeze.wav)
+
+4. 80 CC0 RPG SFX — by rubberduck (CC0)
+   https://opengameart.org/content/80-cc0-rpg-sfx
+   Used in: fire-burst.m4a (spell_fire_06.ogg)
+
+5. 100 CC0 SFX — by rubberduck (CC0)
+   https://opengameart.org/content/100-cc0-sfx
+   Used in: gong-ult.m4a (gong_01.ogg, gong_02.ogg),
+            glass-shatter.m4a (glass_01.ogg),
+            water-surge.m4a (splash_01.ogg)
+
+6. 100 CC0 SFX #2 — by rubberduck (CC0)
+   https://opengameart.org/content/100-cc0-sfx-2
+   Used in: thunder-crack.m4a (sfx100v2_thunder_01.ogg)
+
+7. 100 CC0 Metal and Wood SFX — by rubberduck (CC0)
+   https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+   Used in: heavy-axe.m4a (metal_slam_01.ogg), shield-clang.m4a (metal_slam_01.ogg)
+
+8. 75 CC0 Breaking / Falling / Hit SFX — by rubberduck (CC0)
+   https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+   Used in: glass-shatter.m4a (bfh1_glass_breaking_05.ogg),
+            ice-shatter.m4a (bfh1_glass_hit_02.ogg, bfh1_glass_breaking_02.ogg)
+
+9. 25 CC0 Bang / Firework SFX — by rubberduck (CC0)
+   https://opengameart.org/content/25-cc0-bang-firework-sfx
+   Used in: fire-burst.m4a (bang_01.ogg), thunder-crack.m4a (bang_01.ogg),
+            crit-impact.m4a (cannon_02.ogg), gong-ult.m4a (cannon_02.ogg)
+
+10. 40 CC0 Water / Splash / Slime SFX — by rubberduck (CC0)
+    https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+    Used in: water-surge.m4a (splash_02.ogg, splash_04.ogg),
+             poison-hiss.m4a (slime_01.ogg, bubble_01.ogg)
+
+11. Glass Break — by Till Behrend (CC0)
+    https://opengameart.org/content/glass-break
+    Used in: glass-shatter.m4a (glass_breaking.wav)
+
+12. Fireball — by Julien Matthey (CC0)
+    https://opengameart.org/content/fireball-1
+    Used in: fire-burst.m4a (105016__julien-matthey__jm-fx-fireball-01.wav)
+
+13. 50 RPG Sound Effects — by Kenney (CC0)
+    https://opengameart.org/content/50-rpg-sound-effects
+    Used in: sword-slash.m4a (knifeSlice2.ogg), shield-clang.m4a (metalPot1.ogg)
+
+14. 54 Casino Sound Effects (cards, dice, chips) — by Kenney (CC0)
+    https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+    Used in: card-flip.m4a (cards-pack-take-out-1.ogg, card-place-1.ogg)
+
+15. 20 Sword Sound Effects (Attacks and Clashes) — by StarNinjas (CC0)
+    https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+    Used in: sword-slash.m4a (sword_clash.2.ogg), crit-impact.m4a (sword_clash.2.ogg)
+
+16. 10 Impact/Shield Blocks — by StarNinjas (CC0)
+    https://opengameart.org/content/10-impactshield-blocks
+    Used in: heavy-axe.m4a (impact.1.ogg), crit-impact.m4a (impact.2.ogg)
+
+17. Fantasy Sound Effects (Tinysized SFX) — by Vehicle (CC0)
+    https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx
+    Used in: heavy-axe.m4a (metal-hammer-hit-01.wav),
+             bow-shot.m4a (arrow-feathers-01.wav),
+             thunder-crack.m4a (paralyzer-discharge-02.wav)
+
+18. Steam Release Sounds — by bart (CC0)
+    https://opengameart.org/content/steam-release-sounds
+    Used in: poison-hiss.m4a (steam hisses - Marker #1.wav)
+
+19. Cure Magic — by Someoneman (CC0)
+    https://opengameart.org/content/cure-magic
+    Used in: heal-chime.m4a (Cure3.wav)
+
+20. Bell Dings/Chimes — by PWL (CC0)
+    https://opengameart.org/content/bell-dingschimes
+    Used in: heal-chime.m4a (bell_ding2.wav), gong-ult.m4a (bell_ding3.wav)
+
+Processing Notes:
+- All samples were verified CC0 on OpenGameArt.org before download.
+- Leading silence > 5 ms was trimmed for immediate mobile combat/UI response.
+- Each .m4a file was mastered with gentle edge fades, EQ shaping, peak limiting,
+  and encoded via macOS afconvert (AAC-LC, 44.1 kHz, mono, 80-96 kbps).
+- No attribution is legally required under CC0 1.0, preserved here for full transparency.

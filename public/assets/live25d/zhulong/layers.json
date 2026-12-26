@@ -1,0 +1,45 @@
+{
+  "id": "zhulong",
+  "canvas": {
+    "width": 768,
+    "height": 1152,
+    "aspect": 0.66667
+  },
+  "wheel": {
+    "cx": 0.4985,
+    "cy": 0.289,
+    "widthNorm": 0.37931,
+    "heightNorm": 0.25281,
+    "canvasPx": 512,
+    "rawSize": [
+      1333,
+      2000
+    ],
+    "bbox": [
+      431,
+      340,
+      898,
+      816
+    ]
+  },
+  "characterBboxNorm": [
+    0.1198,
+    0.25,
+    0.9023,
+    0.7821
+  ],
+  "files": {
+    "bg": "./assets/live25d/zhulong/bg.webp",
+    "wheel": "./assets/live25d/zhulong/wheel.webp",
+    "dragon": "./assets/live25d/zhulong/dragon.webp",
+    "characterOpen": "./assets/live25d/zhulong/character-open.webp",
+    "characterClosed": "./assets/live25d/zhulong/character-closed.webp"
+  },
+  "sizesBytes": {
+    "bg": 56220,
+    "wheel": 53046,
+    "dragon": 136862,
+    "characterOpen": 98868,
+    "characterClosed": 98776
+  }
+}

@@ -1,7 +1,7 @@
 {
   "name": "shanhai-yilinglu",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
-    "sync-assets": "node scripts/sync-assets.mjs"
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "build-zhulong-25d": "python3 scripts/build-zhulong-25d.py"
   },
   "dependencies": {
     "lz-string": "^1.5.0",
